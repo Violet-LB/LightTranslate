@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{F548074C-74BC-49EA-A8CD-DD57156ABB74}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LightTranslate.App", "src\LightTranslate.App\LightTranslate.App.csproj", "{D714BD47-27BE-453B-B5E3-3B83A6EB063C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LightTranslate.Core", "src\LightTranslate.Core\LightTranslate.Core.csproj", "{F6C365D2-2845-43CF-B4A5-ABE34B30BDC7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LightTranslate.Infrastructure", "src\LightTranslate.Infrastructure\LightTranslate.Infrastructure.csproj", "{CDFF3D91-8384-4A26-AC3F-F08CD8636D13}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{863BC5FD-5BDC-4B83-B3DC-7BE084D6167F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LightTranslate.Core.Tests", "tests\LightTranslate.Core.Tests\LightTranslate.Core.Tests.csproj", "{81CC9C70-D4D1-48F1-8F4E-A249D9FF089C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LightTranslate.Infrastructure.Tests", "tests\LightTranslate.Infrastructure.Tests\LightTranslate.Infrastructure.Tests.csproj", "{D3C85A84-0936-4228-AFF7-53FD398F85E4}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D714BD47-27BE-453B-B5E3-3B83A6EB063C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D714BD47-27BE-453B-B5E3-3B83A6EB063C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D714BD47-27BE-453B-B5E3-3B83A6EB063C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D714BD47-27BE-453B-B5E3-3B83A6EB063C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F6C365D2-2845-43CF-B4A5-ABE34B30BDC7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F6C365D2-2845-43CF-B4A5-ABE34B30BDC7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F6C365D2-2845-43CF-B4A5-ABE34B30BDC7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F6C365D2-2845-43CF-B4A5-ABE34B30BDC7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CDFF3D91-8384-4A26-AC3F-F08CD8636D13}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CDFF3D91-8384-4A26-AC3F-F08CD8636D13}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CDFF3D91-8384-4A26-AC3F-F08CD8636D13}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CDFF3D91-8384-4A26-AC3F-F08CD8636D13}.Release|Any CPU.Build.0 = Release|Any CPU
+		{81CC9C70-D4D1-48F1-8F4E-A249D9FF089C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{81CC9C70-D4D1-48F1-8F4E-A249D9FF089C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{81CC9C70-D4D1-48F1-8F4E-A249D9FF089C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{81CC9C70-D4D1-48F1-8F4E-A249D9FF089C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D3C85A84-0936-4228-AFF7-53FD398F85E4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D3C85A84-0936-4228-AFF7-53FD398F85E4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D3C85A84-0936-4228-AFF7-53FD398F85E4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D3C85A84-0936-4228-AFF7-53FD398F85E4}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{D714BD47-27BE-453B-B5E3-3B83A6EB063C} = {F548074C-74BC-49EA-A8CD-DD57156ABB74}
+		{F6C365D2-2845-43CF-B4A5-ABE34B30BDC7} = {F548074C-74BC-49EA-A8CD-DD57156ABB74}
+		{CDFF3D91-8384-4A26-AC3F-F08CD8636D13} = {F548074C-74BC-49EA-A8CD-DD57156ABB74}
+		{81CC9C70-D4D1-48F1-8F4E-A249D9FF089C} = {863BC5FD-5BDC-4B83-B3DC-7BE084D6167F}
+		{D3C85A84-0936-4228-AFF7-53FD398F85E4} = {863BC5FD-5BDC-4B83-B3DC-7BE084D6167F}
+	EndGlobalSection
+EndGlobal

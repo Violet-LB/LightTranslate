@@ -1,0 +1,67 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 颜色令牌（供 Color 型依赖属性 / code-behind FindResource 使用） -->
+    <Color x:Key="AccentColor">#8B7FF5</Color>
+    <Color x:Key="AccentHoverColor">#9C90F7</Color>
+    <Color x:Key="AccentPressedColor">#6F63D9</Color>
+    <Color x:Key="TextColor">#F0F0F5</Color>
+    <Color x:Key="MutedTextColor">#9A9AA8</Color>
+    <Color x:Key="CardSubtleTextColor">#8A8A99</Color>
+    <Color x:Key="AccentTextColor">#A99FF8</Color>
+    <Color x:Key="ShadowColor">#000000</Color>
+    <Color x:Key="IconShadowColor">#251A78</Color>
+
+    <!-- 表面与层次 -->
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FF17171C" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#E62A2A31" />
+    <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#F2363640" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#D92E2E37" />
+    <SolidColorBrush x:Key="AccentSubtleBrush" Color="#332E3A66" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#402E3A66" />
+
+    <!-- 边框与分隔 -->
+    <SolidColorBrush x:Key="BorderBrush" Color="#664B4B58" />
+    <SolidColorBrush x:Key="DividerBrush" Color="#334B4B58" />
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="#66FFFFFF" />
+
+    <!-- 文本 -->
+    <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="{StaticResource MutedTextColor}" />
+    <SolidColorBrush x:Key="CardSubtleTextBrush" Color="{StaticResource CardSubtleTextColor}" />
+
+    <!-- 强调与状态 -->
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="{StaticResource AccentPressedColor}" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="{StaticResource AccentTextColor}" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#FF3DB783" />
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#33346A4E" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#FFF26C63" />
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="#FF3A2C28" />
+
+    <!-- 翻译卡片状态 -->
+    <SolidColorBrush x:Key="StatusLoadingBackground"
+                     Color="#00FFFFFF" />
+    <SolidColorBrush x:Key="StatusLoadingBorder"
+                     Color="#00FFFFFF" />
+    <SolidColorBrush x:Key="StatusLoadingForeground"
+                     Color="{StaticResource AccentColor}" />
+    <SolidColorBrush x:Key="StatusSuccessBackground"
+                     Color="#00FFFFFF" />
+    <SolidColorBrush x:Key="StatusSuccessBorder"
+                     Color="#00FFFFFF" />
+    <SolidColorBrush x:Key="StatusSuccessForeground"
+                     Color="#FF3DB783" />
+    <SolidColorBrush x:Key="StatusErrorBackground"
+                     Color="#00FFFFFF" />
+    <SolidColorBrush x:Key="StatusErrorBorder"
+                     Color="#00FFFFFF" />
+    <SolidColorBrush x:Key="StatusErrorForeground"
+                     Color="#FFF26C63" />
+
+    <!-- OCR 框选覆盖层 -->
+    <SolidColorBrush x:Key="OverlayShadeBrush" Color="#A6000000" />
+    <SolidColorBrush x:Key="OverlayBorderBrush" Color="#FF8B7FF5" />
+
+</ResourceDictionary>

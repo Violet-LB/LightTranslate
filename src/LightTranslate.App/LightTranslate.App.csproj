@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\LightTranslate.Core\LightTranslate.Core.csproj" />
+    <ProjectReference Include="..\LightTranslate.Infrastructure\LightTranslate.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\LightTranslate.ico" />
+    <Resource Include="Assets\LightTranslate-paused.ico" />
+    <Resource Include="Assets\LightTranslate.png" />
+    <Resource Include="Assets\LightTranslate-paused.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\assets\tessdata\eng.traineddata"
+             Link="tessdata\eng.traineddata"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+    <Content Include="..\..\assets\tessdata\LICENSE"
+             Link="tessdata\LICENSE"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+    <Content Include="..\..\THIRD_PARTY_NOTICES.md"
+             Link="THIRD_PARTY_NOTICES.md"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>LightTranslate</AssemblyName>
+    <RootNamespace>LightTranslate.App</RootNamespace>
+    <Product>轻译</Product>
+    <Company>LightTranslate</Company>
+    <Authors>LightTranslate</Authors>
+    <Description>轻量级 Windows 划词翻译与本地 OCR 工具</Description>
+    <VersionPrefix>1.3.0</VersionPrefix>
+    <ApplicationIcon>Assets\LightTranslate.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+</Project>

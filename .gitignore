@@ -1,0 +1,33 @@
+# Local SDK and CLI state
+.dotnet/
+.cli-home/
+.nuget/
+.tools/
+
+# Build output
+**/bin/
+**/obj/
+artifacts/
+TestResults/
+tmp/
+
+# IDE and user state
+.vs/
+.vscode/
+*.user
+*.suo
+*.DotSettings.user
+
+# Packaging output and signing material
+AppPackages/
+*.appx
+*.appxbundle
+*.msix
+*.msixbundle
+*.cer
+*.pfx
+
+# Logs and local configuration
+*.log
+~$*
+local.settings.json

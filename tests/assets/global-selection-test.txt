@@ -1,0 +1,3 @@
+LightTranslate can translate selected English text in ordinary desktop applications.
+
+This file is used for non-browser selection validation. It contains no private data.
