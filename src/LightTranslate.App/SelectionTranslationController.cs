@@ -353,11 +353,16 @@ internal sealed class SelectionTranslationController : IDisposable
         catch (OperationCanceledException)
         {
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             TechnicalDiagnostics.Write(
                 "capture_failed",
-                new { reason = "unexpected_error" });
+                new
+                {
+                    reason = "unexpected_error",
+                    error = exception.GetType().Name,
+                    message = exception.Message
+                });
         }
     }
 

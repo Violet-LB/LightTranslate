@@ -256,3 +256,15 @@
 - 翻译卡片状态色、OCR 覆盖层遮罩/选框色、划词按钮阴影色随主题保持一致。
 - 版本号提升到 `1.3.0`；Release 构建 0 警告、0 错误，Core/Infrastructure 自动化测试
   全部通过。
+
+## 1.3.1 划词翻译剪贴板回退修复
+
+- 修复剪贴板包含不可读 `Bitmap` 格式（例如延迟渲染格式的源程序已退出）时，
+  `ClipboardSnapshot.TryCapture` 的 `GetData` 抛出 `OutOfMemoryException` 导致
+  划词翻译整体失败的问题。
+- `ClipboardSnapshot` 对单个格式的 `OutOfMemoryException` 视为“无法安全克隆”；
+  `ClipboardSelectionReader` 在剪贴板无法快照且不含文本时仍继续执行“模拟复制并读取”，
+  完成后不再尝试恢复（因为无法恢复），保证用户在有不可读图片剪贴板时仍能划词翻译。
+- 真实 WinForms 目标窗口回归验证通过：拖选后 `selection_captured`（ClipboardFallback，
+  长度 47）。
+- 版本号提升到 `1.3.1`，Release 构建与全量测试通过。

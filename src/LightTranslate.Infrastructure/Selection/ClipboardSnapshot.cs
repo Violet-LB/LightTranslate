@@ -41,7 +41,20 @@ internal sealed class ClipboardSnapshot
                 return false;
             }
 
-            var data = dataObject.GetData(format, autoConvert: false);
+            object? data;
+            try
+            {
+                data = dataObject.GetData(format, autoConvert: false);
+            }
+            catch (OutOfMemoryException)
+            {
+                // Some clipboard formats (for example a delayed-rendered
+                // CF_BITMAP whose source process is gone) make GetData
+                // fail with E_OUTOFMEMORY. Treat the clipboard as unsafe
+                // instead of letting the exception escape.
+                return false;
+            }
+
             if (!TryCloneData(data, out var cloned))
             {
                 return false;

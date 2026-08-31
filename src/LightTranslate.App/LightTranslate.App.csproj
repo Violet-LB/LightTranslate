@@ -44,7 +44,7 @@
     <Company>LightTranslate</Company>
     <Authors>LightTranslate</Authors>
     <Description>轻量级 Windows 划词翻译与本地 OCR 工具</Description>
-    <VersionPrefix>1.3.0</VersionPrefix>
+    <VersionPrefix>1.3.1</VersionPrefix>
     <ApplicationIcon>Assets\LightTranslate.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

@@ -40,7 +40,10 @@ public sealed class ClipboardSelectionReader : ISelectionReader
         var stabilizeClipboard =
             _requiresClipboardStabilization(
                 foreground?.ProcessName);
-        if (!TryCaptureSnapshot(out var snapshot) || snapshot is null)
+        var snapshotCaptured =
+            TryCaptureSnapshot(out var snapshot) &&
+            snapshot is not null;
+        if (!snapshotCaptured && Clipboard.ContainsText())
         {
             return SelectionReadResult.Failure("剪贴板包含无法安全克隆的格式，已放弃回退读取。");
         }
@@ -73,10 +76,13 @@ public sealed class ClipboardSelectionReader : ISelectionReader
             return SelectionReadResult.Failure("读取期间检测到新的剪贴板内容，未覆盖用户数据。");
         }
 
-        var restored = TryRestoreSnapshot(snapshot, copiedSequence);
-        if (!restored)
+        if (snapshot is not null)
         {
-            return SelectionReadResult.Failure("无法安全恢复原剪贴板内容。");
+            var restored = TryRestoreSnapshot(snapshot, copiedSequence);
+            if (!restored)
+            {
+                return SelectionReadResult.Failure("无法安全恢复原剪贴板内容。");
+            }
         }
 
         return string.IsNullOrWhiteSpace(text)
