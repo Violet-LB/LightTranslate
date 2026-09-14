@@ -1,5 +1,6 @@
 using System.Text;
 using System.IO;
+using LightTranslate.Core.Geometry;
 using LightTranslate.Infrastructure.Settings;
 using LightTranslate.Infrastructure.Storage;
 using LightTranslate.Infrastructure.Translation;
@@ -111,7 +112,7 @@ public sealed class UserSettingsRepositoryTests
     }
 
     [Fact]
-    public async Task LoadAsync_MissingLatexScreenshotKey_DefaultsToOff()
+    public async Task LoadAsync_MissingLatexScreenshotKey_DefaultsToOn()
     {
         using var directory = new TemporaryDirectory();
         var settingsPath = Path.Combine(directory.Path, "settings.json");
@@ -129,8 +130,156 @@ public sealed class UserSettingsRepositoryTests
 
         var loaded = await repository.LoadAsync();
 
-        // 隐私开关的默认值必须是关，旧设置文件缺这个键时也不能变成开。
+        // 1.4.0 起默认开启：截图仍然只在用户点击「转 LaTeX」时发送，且不写磁盘。
+        Assert.True(loaded.Settings.LatexSendScreenshot);
+    }
+
+    [Fact]
+    public async Task LoadAsync_ExplicitFalseLatexScreenshotKey_StaysOff()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(
+            settingsPath,
+            """
+            {
+              "ocrHotkey": "F8",
+              "latexSendScreenshot": false,
+              "hasCompletedOnboarding": true
+            }
+            """);
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+
+        var loaded = await repository.LoadAsync();
+
+        // 默认值只在键缺失时生效。旧版本显式存过 false 的文件不能被升级翻转——
+        // 那是用户在设置页看得见、亲手做过的选择。
         Assert.False(loaded.Settings.LatexSendScreenshot);
+    }
+
+    [Fact]
+    public async Task SaveAndLoadAsync_RoundTripsExplicitFalseLatexScreenshot()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+        var loaded = await repository.LoadAsync();
+
+        await repository.SaveAsync(loaded with
+        {
+            Settings = loaded.Settings with
+            {
+                LatexSendScreenshot = false
+            }
+        });
+        var reloaded = await repository.LoadAsync();
+
+        // 防「日后有人在 NormalizeSettings 里把开关强制改回 true」的回归。
+        Assert.False(reloaded.Settings.LatexSendScreenshot);
+    }
+
+    [Fact]
+    public async Task SaveAndLoadAsync_RoundTripsCardSize()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+        var loaded = await repository.LoadAsync();
+
+        await repository.SaveAsync(loaded with
+        {
+            Settings = loaded.Settings with
+            {
+                RememberCardSize = true,
+                CardSize = new ScreenSize(700, 600)
+            }
+        });
+        var reloaded = await repository.LoadAsync();
+
+        Assert.True(reloaded.Settings.RememberCardSize);
+        Assert.Equal(new ScreenSize(700, 600), reloaded.Settings.CardSize);
+    }
+
+    [Fact]
+    public async Task LoadAsync_MissingCardSizeKey_LeavesItNull()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(
+            settingsPath,
+            """
+            {
+              "ocrHotkey": "F8",
+              "hasCompletedOnboarding": true
+            }
+            """);
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+
+        var loaded = await repository.LoadAsync();
+
+        // 没有记忆尺寸时 CardSizePolicy.Resolve 返回 null，行为与升级前一致。
+        Assert.Null(loaded.Settings.CardSize);
+        Assert.False(loaded.Settings.RememberCardSize);
+    }
+
+    [Theory]
+    [InlineData("""{"width": 0, "height": 600}""")]
+    [InlineData("""{"width": 700, "height": 0}""")]
+    [InlineData("""{"width": -100, "height": 600}""")]
+    [InlineData("""{"width": 99, "height": 600}""")]
+    [InlineData("""{"width": 700, "height": 4001}""")]
+    [InlineData("""{"width": 99999, "height": 99999}""")]
+    public async Task LoadAsync_AbsurdCardSize_IsDiscarded(
+        string cardSize)
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(
+            settingsPath,
+            $$"""
+            {
+              "cardSize": {{cardSize}},
+              "hasCompletedOnboarding": true
+            }
+            """);
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+
+        var loaded = await repository.LoadAsync();
+
+        Assert.Null(loaded.Settings.CardSize);
+    }
+
+    [Fact]
+    public async Task SaveAsync_AbsurdCardSize_IsNotWritten()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+        var loaded = await repository.LoadAsync();
+
+        await repository.SaveAsync(loaded with
+        {
+            Settings = loaded.Settings with
+            {
+                CardSize = new ScreenSize(99999, 99999)
+            }
+        });
+        var reloaded = await repository.LoadAsync();
+
+        // NormalizeSettings 在写入路径上也跑，所以荒谬值不会落到磁盘。
+        Assert.Null(reloaded.Settings.CardSize);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using LightTranslate.Core.Geometry;
 using LightTranslate.Core.Input;
 using LightTranslate.Core.Ocr;
 using LightTranslate.Core.Selection;
@@ -172,6 +173,8 @@ public partial class MainWindow : Window
         OcrStatusBorder.BorderBrush = OcrStatusBorder.Background;
         LatexScreenshotCheckBox.IsChecked =
             _snapshot.Settings.LatexSendScreenshot;
+        RememberCardSizeCheckBox.IsChecked =
+            _snapshot.Settings.RememberCardSize;
         FollowThemeCheckBox.IsChecked =
             _snapshot.Settings.FollowSystemTheme;
 
@@ -520,6 +523,8 @@ public partial class MainWindow : Window
                 OcrHotkey = hotkey!.DisplayText,
                 LatexSendScreenshot =
                     LatexScreenshotCheckBox.IsChecked == true,
+                RememberCardSize =
+                    RememberCardSizeCheckBox.IsChecked == true,
                 FollowSystemTheme =
                     FollowThemeCheckBox.IsChecked == true,
                 StartWithWindows =
@@ -771,6 +776,18 @@ public partial class MainWindow : Window
                 ? "未命名配置"
                 : Name.Trim();
     }
+
+    // 卡片改过尺寸后由组合根同步进来。SaveAndCloseAsync 是拿 _snapshot.Settings
+    // 打底、只覆盖本页字段的，不同步的话，用户在本窗口开着时拖动卡片定下的
+    // 尺寸会被随后的「保存设置」覆盖回旧值。
+    internal void SyncCardSize(ScreenSize? cardSize) =>
+        _snapshot = _snapshot with
+        {
+            Settings = _snapshot.Settings with
+            {
+                CardSize = cardSize
+            }
+        };
 
     public sealed record SettingChoice(string Label, object Value)
     {

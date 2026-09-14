@@ -63,6 +63,9 @@ LightTranslate.App -> LightTranslate.Infrastructure -> LightTranslate.Core
 - `Core/Translation/LatexConversionRequest`：文字 + 可选 PNG 的请求契约。
 - `Core/Translation/LatexSourcePolicy`：纯函数，决定按钮是否可用、发文字还是发截图、
   以及是否因超过 2 MB 预算而降级（`MaximumVisionImageBytes`）。
+- `Core/Translation/LatexTextTrustPolicy`：纯函数，判断 OCR 文字是否像正常英文散文
+  （存在长度 ≥ 3 的连续拉丁字母串）。有截图时截图才是原文；文字不像散文时整段丢掉，
+  改用固定提示语，避免模型照抄 `Gi = fo(xi)` 这类识别错误。
 - `Core/Translation/LatexResponsePolicy`：响应归一（去围栏、`\r\n` 归一）与可用性判定。
 - `Infrastructure/Translation/ChatCompletionRequestFactory.CreateLatexJson`：构造多模态
   请求体；base64 在第一个 `await` 之前同步编码完成。

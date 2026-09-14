@@ -105,6 +105,10 @@ public static class ChatCompletionRequestFactory
 
     // base64 必须在这里同步算完：卡片上的截图字节可能在请求在途时被清零，
     // 惰性编码会读到一块全零数组。
+    //
+    // 有截图时图像排在文字前面：截图才是原文，而 OCR 文字放在前面会让模型
+    // 锚定在识别错误上——「Gi = fo(xi)」会原样变成「$G_i = f_o(x_i)$」。
+    // 文字只有像正常英文散文时才一并送出，否则整段丢掉，用固定提示语代替。
     private static object BuildLatexUserContent(
         LatexConversionRequest latexRequest)
     {
@@ -113,25 +117,25 @@ public static class ChatCompletionRequestFactory
             return latexRequest.Text;
         }
 
-        return new object[]
+        var image = new
         {
-            new
+            type = "image_url",
+            image_url = new
             {
-                type = "text",
-                text = latexRequest.HasText
-                    ? latexRequest.Text
-                    : TranslationPrompts.LatexImageOnlyUserHint
-            },
-            new
-            {
-                type = "image_url",
-                image_url = new
-                {
-                    url = "data:image/png;base64,"
-                        + Convert.ToBase64String(latexRequest.Png.Span)
-                }
+                url = "data:image/png;base64,"
+                    + Convert.ToBase64String(latexRequest.Png.Span)
             }
         };
+        var text = new
+        {
+            type = "text",
+            text = latexRequest.HasText &&
+                LatexTextTrustPolicy.ContainsProseWord(latexRequest.Text)
+                    ? latexRequest.Text
+                    : TranslationPrompts.LatexImageOnlyUserHint
+        };
+
+        return new object[] { image, text };
     }
 
     private static void ApplyOptionalParameters(

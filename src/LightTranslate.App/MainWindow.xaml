@@ -451,7 +451,7 @@
                         <TextBlock Margin="22,5,0,0"
                                    Style="{StaticResource HelpText}"
                                    TextWrapping="Wrap"
-                                   Text="默认关闭：OCR 截图只在本机内存中处理。开启后，只有在你点击卡片上的「转 LaTeX」时，当次框选的那张截图才会发送给当前配置的翻译服务。请确认该模型支持图片输入。" />
+                                   Text="默认开启：只有在你点击卡片上的「转 LaTeX」时，当次框选的那张截图才会发送给当前配置的翻译服务；截图不写入磁盘。关闭后截图不会离开本机，但复杂公式的识别质量会明显下降。请确认该模型支持图片输入。" />
 
                         <Button x:Name="StartOcrButton"
                                 Margin="0,17,0,0"
@@ -524,6 +524,24 @@
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
+
+                        <Border Margin="0,7,0,0"
+                                Padding="14"
+                                CornerRadius="11"
+                                Background="{DynamicResource PanelBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1">
+                            <StackPanel>
+                                <CheckBox x:Name="RememberCardSizeCheckBox"
+                                          FontWeight="SemiBold"
+                                          Content="记住翻译卡片的尺寸" />
+                                <TextBlock Margin="22,5,0,0"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="拖动卡片边缘调整过的大小会保留，下次打开翻译卡片沿用。只记大小不记位置，所有卡片共用同一个尺寸。"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Border>
 
@@ -559,7 +577,7 @@
                                        LineHeight="18"
                                        Foreground="{DynamicResource MutedTextBrush}"
                                        TextWrapping="Wrap"
-                                       Text="只在主动翻译时发送文字；OCR 截图默认仅在本机内存中处理，仅在开启“发送截图给视觉模型”并点击“转 LaTeX”时才会发送当次截图。轻译不保存翻译历史，也不包含遥测。" />
+                                       Text="只在主动翻译时发送文字；OCR 截图不写入磁盘，只在点击卡片上的“转 LaTeX”时按“发送截图给视觉模型”开关（默认开启）决定是否发送当次截图，关闭该开关后截图不离开本机。轻译不保存翻译历史，也不包含遥测。" />
                         </StackPanel>
                     </Grid>
                 </Border>

@@ -886,25 +886,29 @@
                    Cursor="SizeWE"
                    Tag="Left"
                    DragStarted="ResizeThumb_OnDragStarted"
-                   DragDelta="ResizeThumb_OnDragDelta" />
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
             <Thumb Width="8"
                    HorizontalAlignment="Right"
                    Cursor="SizeWE"
                    Tag="Right"
                    DragStarted="ResizeThumb_OnDragStarted"
-                   DragDelta="ResizeThumb_OnDragDelta" />
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
             <Thumb Height="8"
                    VerticalAlignment="Top"
                    Cursor="SizeNS"
                    Tag="Top"
                    DragStarted="ResizeThumb_OnDragStarted"
-                   DragDelta="ResizeThumb_OnDragDelta" />
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
             <Thumb Height="8"
                    VerticalAlignment="Bottom"
                    Cursor="SizeNS"
                    Tag="Bottom"
                    DragStarted="ResizeThumb_OnDragStarted"
-                   DragDelta="ResizeThumb_OnDragDelta" />
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
 
             <Thumb Width="14"
                    Height="14"
@@ -913,7 +917,8 @@
                    Cursor="SizeNWSE"
                    Tag="TopLeft"
                    DragStarted="ResizeThumb_OnDragStarted"
-                   DragDelta="ResizeThumb_OnDragDelta" />
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
             <Thumb Width="14"
                    Height="14"
                    HorizontalAlignment="Right"
@@ -921,7 +926,8 @@
                    Cursor="SizeNESW"
                    Tag="TopRight"
                    DragStarted="ResizeThumb_OnDragStarted"
-                   DragDelta="ResizeThumb_OnDragDelta" />
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
             <Thumb Width="14"
                    Height="14"
                    HorizontalAlignment="Left"
@@ -929,7 +935,8 @@
                    Cursor="SizeNESW"
                    Tag="BottomLeft"
                    DragStarted="ResizeThumb_OnDragStarted"
-                   DragDelta="ResizeThumb_OnDragDelta" />
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
             <Thumb Width="18"
                    Height="18"
                    HorizontalAlignment="Right"
@@ -938,7 +945,8 @@
                    Tag="BottomRight"
                    ToolTip="拖动调整卡片大小"
                    DragStarted="ResizeThumb_OnDragStarted"
-                   DragDelta="ResizeThumb_OnDragDelta" />
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
         </Grid>
     </Grid>
 </Window>

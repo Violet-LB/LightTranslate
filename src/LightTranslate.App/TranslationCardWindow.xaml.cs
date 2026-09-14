@@ -53,9 +53,14 @@ public partial class TranslationCardWindow : Window
     private VocabularyEntryDraft? _vocabularyCandidate;
     private bool _isVocabularyPanelExpanded;
     private double _collapsedCardHeight;
+    // 记忆尺寸按读时取值：组合根每次保存都整体替换快照，卡片永远读到最新值，
+    // 不需要谁把开关变化推给已经存在的卡片。
+    private readonly Func<RememberedCardSize> _rememberedCardSize;
 
-    public TranslationCardWindow()
+    public TranslationCardWindow(
+        Func<RememberedCardSize> rememberedCardSize)
     {
+        _rememberedCardSize = rememberedCardSize;
         InitializeComponent();
         SourceInitialized += (_, _) =>
             WindowPlacementService.MakeNonActivating(this);
@@ -77,6 +82,8 @@ public partial class TranslationCardWindow : Window
     public event EventHandler? PinChanged;
 
     public event EventHandler<LatexRequestedEventArgs>? LatexRequested;
+
+    public event EventHandler<CardResizedEventArgs>? CardResized;
 
     // 钉住按钮就是状态真源，控制器只读它，不另存一份。
     public bool IsPinned => PinButton.IsChecked == true;
@@ -131,7 +138,7 @@ public partial class TranslationCardWindow : Window
         SetStatus("正在本地识别", CardStatusKind.Loading);
         SetTextContent(
             screenshotWillBeSent
-                ? "截图只在本机内存中处理；点击「转 LaTeX」时会发送给当前翻译服务。"
+                ? "截图只在本机内存中处理；点击「转 LaTeX」时才会发送给当前翻译服务。"
                 : "截图只在本机内存中处理，不会上传。");
         _copyText = string.Empty;
         CancelButton.Visibility = Visibility.Visible;
@@ -316,6 +323,9 @@ public partial class TranslationCardWindow : Window
             : Visibility.Collapsed;
         MinHeight = CompletedCardMinimumHeight;
         RefreshPlacement();
+        // 纯公式卡也是完成态，同样该套用记忆尺寸并放开缩放。1.3.6 漏了这一步，
+        // 而默认开启「发送截图给视觉模型」之后，这条路径正是公式裁选的常见落点。
+        EnableResizingAfterLayout();
     }
 
     public void ShowLatexLoading()
@@ -546,11 +556,22 @@ public partial class TranslationCardWindow : Window
                     return;
                 }
 
-                var completedWidth = Math.Clamp(
+                var resolved = CardSizePolicy.Resolve(
+                    _rememberedCardSize(),
+                    new CardSizeBounds(
+                        MinWidth,
+                        MaxWidth,
+                        MinHeight,
+                        MaxHeight),
+                    WindowPlacementService.ResolveWorkAreaSizeInDips(
+                        _anchor));
+
+                // resolved 为 null 时这一段就是升级前的算术，逐字节一致。
+                var completedWidth = resolved?.Width ?? Math.Clamp(
                     ActualWidth,
                     MinWidth,
                     MaxWidth);
-                var completedHeight = Math.Clamp(
+                var completedHeight = resolved?.Height ?? Math.Clamp(
                     ActualHeight,
                     MinHeight,
                     MaxHeight);
@@ -565,6 +586,14 @@ public partial class TranslationCardWindow : Window
                     double.PositiveInfinity;
                 ResizeLayer.Visibility = Visibility.Visible;
                 UpdateInteractionHint();
+
+                // 只有真的套用了记忆尺寸才重新定位：上面这次改写让窗口比
+                // PlaceAndShow 计算时更宽或更高，1100 宽的记忆尺寸可能整块
+                // 伸出工作区右侧。开关关闭时不走这一步，行为与旧版一致。
+                if (resolved is not null)
+                {
+                    RefreshPlacement();
+                }
             },
             DispatcherPriority.ContextIdle);
     }
@@ -685,6 +714,30 @@ public partial class TranslationCardWindow : Window
             edge,
             e.HorizontalChange,
             e.VerticalChange);
+    }
+
+    // 只在拖动结束时上报一次：挂在 DragDelta 上会让 settings.json 变成
+    // 每秒几十次的随机写。
+    private void ResizeThumb_OnDragCompleted(
+        object sender,
+        DragCompletedEventArgs e)
+    {
+        if (!_isCompletedState ||
+            SizeToContent != SizeToContent.Manual)
+        {
+            return;
+        }
+
+        // 生词本展开时 Height 是「展开后的高度」，把它记成下次的基准会让每
+        // 次展开又叠一层 DefaultVocabularyExpansion。要记的是收起态的高度，
+        // 而 _collapsedCardHeight 正是它，且已被外缘拖动同步修正过。
+        var height =
+            _isVocabularyPanelExpanded && _collapsedCardHeight > 0
+                ? _collapsedCardHeight
+                : Height;
+        CardResized?.Invoke(
+            this,
+            new CardResizedEventArgs(new ScreenSize(Width, height)));
     }
 
     private void ResizeFromEdge(

@@ -45,7 +45,7 @@
     <Authors>LightTranslate</Authors>
     <Description>轻量级 Windows 划词翻译与本地 OCR 工具</Description>
     <!-- 版本号唯一真源：发布脚本与安装器都从这里读取。 -->
-    <VersionPrefix>1.3.6</VersionPrefix>
+    <VersionPrefix>1.4.0</VersionPrefix>
     <ApplicationIcon>Assets\LightTranslate.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

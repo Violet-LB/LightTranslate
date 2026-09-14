@@ -46,9 +46,11 @@ Base URL 可以包含尾部斜杠或 `/v1`。程序会保留基础路径并只�
   一律 LaTeX 化，只输出正文；
 - **非流式**，`stream: false`，`Accept: application/json`；
 - **不发送 `response_format`**——要的是 Markdown 正文，不是 JSON；
-- 输入是文字时 `content` 为普通字符串；带截图时 `content` 变成数组：
-  `[{"type":"text","text":...},{"type":"image_url","image_url":{"url":"data:image/png;base64,..."}}]`。
-  无文字时 text 部分用固定提示语占位；
+- 输入是文字时 `content` 为普通字符串；带截图时 `content` 变成数组，**图像在前、文字在后**：
+  `[{"type":"image_url","image_url":{"url":"data:image/png;base64,..."}},{"type":"text","text":...}]`。
+  文字不像正常英文散文（`LatexTextTrustPolicy.ContainsProseWord` 为假）时，text 部分改用固定
+  提示语占位——截图在的时候它就是原文，把 OCR 的残缺片段放在前面会让模型照着它编。
+  无文字时同样用固定提示语；
 - base64 在请求体构造时**同步**编码完成（发生在第一个 `await` 之前）。这是有意的：卡片可能在
   请求在途时清零截图数组，惰性编码会静默发出一个全零的 PNG。
 

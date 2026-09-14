@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.IO;
 using System.Windows;
+using LightTranslate.Core.Geometry;
 using LightTranslate.Core.Input;
 using LightTranslate.Core.Ocr;
 using LightTranslate.Infrastructure.Ocr;
@@ -73,7 +74,11 @@ public partial class App : System.Windows.Application
                 _vocabularyBook,
                 ShowVocabularyBook,
                 ShowSettings,
-                () => _snapshot.Settings.LatexSendScreenshot);
+                () => _snapshot.Settings.LatexSendScreenshot,
+                () => new RememberedCardSize(
+                    _snapshot.Settings.RememberCardSize,
+                    _snapshot.Settings.CardSize),
+                OnCardResized);
             _selectionController.SetDisabledApplications(
                 _snapshot.Settings.DisabledApplications);
             _selectionController.Start();
@@ -252,6 +257,36 @@ public partial class App : System.Windows.Application
             }
         };
         _selectionController?.SetEnabled(enabled);
+        _ = PersistTraySettingAsync(_snapshot);
+    }
+
+    // 拖动结束才写一次盘。开关关闭时直接返回，不在用户没启用这个功能的情况下
+    // 偷偷攒一个尺寸——否则日后一打开开关，会突然套用一次他早已忘记的拖拽。
+    private void OnCardResized(ScreenSize size)
+    {
+        if (!_snapshot.Settings.RememberCardSize || _isExiting)
+        {
+            return;
+        }
+
+        var sanitized = CardSizePolicy.Sanitize(size);
+        if (sanitized is null ||
+            sanitized == _snapshot.Settings.CardSize)
+        {
+            return;
+        }
+
+        _snapshot = _snapshot with
+        {
+            Settings = _snapshot.Settings with
+            {
+                CardSize = sanitized
+            }
+        };
+        // 设置窗开着时它手里那份快照是旧的，而 SaveAndCloseAsync 是拿
+        // _snapshot.Settings 打底再覆盖本页字段的——不同步的话，用户随后
+        // 点「保存设置」会把刚拖出来的尺寸覆盖回旧值。
+        _settingsWindow?.SyncCardSize(sanitized);
         _ = PersistTraySettingAsync(_snapshot);
     }
 

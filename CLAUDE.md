@@ -96,7 +96,9 @@ OCR 服务 → `SelectionTranslationController` → `OcrCaptureController` → �
 
 两条路径共用同一套卡片：正常情况下复用同一张**活动卡**，用户把它**钉住**后控制器另开一张
 新卡，因此屏幕上可以同时存在一张活动卡与至多 5 张钉住卡（顺序与上限规则见
-`LightTranslate.Core` 的 `CardPinPolicy`）。钉住状态与卡片位置都不落盘，仅本次会话有效。
+`LightTranslate.Core` 的 `CardPinPolicy`）。钉住状态与卡片位置都不落盘，仅本次会话有效；
+翻译卡片的**大小**可以在设置页开启「记住翻译卡片的尺寸」后落盘（`settings.json` 的
+`cardSize`，全局一份，只记大小不记位置）。
 
 ### 主题
 
@@ -124,7 +126,9 @@ OCR 服务 → `SelectionTranslationController` → `OcrCaptureController` → �
   `OutOfMemoryException`（延迟渲染源已退出）视为不可克隆。序列号再次变化说明用户或
   其他程序写入新内容，绝不恢复旧快照覆盖。Foxit 是已验证的例外（多阶段写入，需等稳定）。
 - **隐私边界**：只有用户主动触发后才发送选中文字；OCR 截图只存在于内存且不写入磁盘；
-  不保存翻译历史、无遥测；API Key 用 DPAPI CurrentUser 加密写入 `credentials.dat`，
+  「发送截图给视觉模型」**默认开启**，截图只在用户点击「转 LaTeX」时发送，关闭该开关可让
+  截图完全不离开本机（截图字节根本不会被复制）；旧设置文件里显式保存过的 `false` 不会被
+  升级翻转；不保存翻译历史、无遥测；API Key 用 DPAPI CurrentUser 加密写入 `credentials.dat`，
   `settings.json` 不含 Key；翻译地址默认强制 HTTPS，仅 loopback 允许 HTTP（为自动化测试）。
 
 ## 数据与产物位置

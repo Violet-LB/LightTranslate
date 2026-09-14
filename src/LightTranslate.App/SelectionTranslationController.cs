@@ -33,6 +33,10 @@ internal sealed class SelectionTranslationController : IDisposable
     // 读时取值，不在设置保存时推送：_snapshot 每次保存都整体替换，
     // 这样从根上不会出现「忘了推送导致开关失效」。
     private readonly Func<bool> _sendScreenshot;
+    // 卡片只在这里借道：它向 _rememberedCardSize 要尺寸，把拖拽结果交给
+    // _cardResized。设置的所有者始终是组合根，不是卡片也不是控制器。
+    private readonly Func<RememberedCardSize> _rememberedCardSize;
+    private readonly Action<ScreenSize> _cardResized;
     private readonly VocabularyBookService _vocabularyBook;
     private readonly Action _openVocabularyBook;
     private readonly Action _openSettings;
@@ -80,11 +84,15 @@ internal sealed class SelectionTranslationController : IDisposable
         VocabularyBookService vocabularyBook,
         Action openVocabularyBook,
         Action openSettings,
-        Func<bool> sendScreenshot)
+        Func<bool> sendScreenshot,
+        Func<RememberedCardSize> rememberedCardSize,
+        Action<ScreenSize> cardResized)
     {
         _translationService = translationService;
         _optionsProvider = optionsProvider;
         _sendScreenshot = sendScreenshot;
+        _rememberedCardSize = rememberedCardSize;
+        _cardResized = cardResized;
         _ocrService = ocrService;
         _vocabularyBook = vocabularyBook;
         _openVocabularyBook = openVocabularyBook;
@@ -113,7 +121,7 @@ internal sealed class SelectionTranslationController : IDisposable
 
     private TranslationCardWindow CreateCard()
     {
-        var card = new TranslationCardWindow();
+        var card = new TranslationCardWindow(_rememberedCardSize);
         card.CloseRequested += OnCardCloseRequested;
         card.CancelRequested += OnCardCancelRequested;
         card.RetryRequested += OnCardRetryRequested;
@@ -122,6 +130,7 @@ internal sealed class SelectionTranslationController : IDisposable
         card.VocabularyBookRequested += OnVocabularyBookRequested;
         card.SettingsRequested += OnCardSettingsRequested;
         card.LatexRequested += OnCardLatexRequested;
+        card.CardResized += OnCardResized;
         card.Closed += OnCardClosed;
 
         // 新卡必须自己播种一次生词本，否则它的抽屉是空的。
@@ -133,6 +142,11 @@ internal sealed class SelectionTranslationController : IDisposable
     private TranslationCardWindow EnsureActiveCard() =>
         _activeCard ??= _cards.LastOrDefault(card => !card.IsPinned)
             ?? CreateCard();
+
+    private void OnCardResized(
+        object? sender,
+        CardResizedEventArgs e) =>
+        _cardResized(e.Size);
 
     private void OnCardClosed(object? sender, EventArgs e)
     {
@@ -978,7 +992,14 @@ internal sealed class SelectionTranslationController : IDisposable
         {
             TechnicalDiagnostics.Write(
                 "latex_requested",
-                new { useImage = decision.UseImage });
+                new
+                {
+                    useImage = decision.UseImage,
+                    // 只记「丢没丢」，不记内容：这条诊断被真实服务不可达挡住
+                    // 时，是判断公式卡片有没有走对分支的唯一外部证据。
+                    textDropped = decision.UseImage &&
+                        !LatexTextTrustPolicy.ContainsProseWord(e.Text)
+                });
             var request = new LatexConversionRequest
             {
                 Text = e.Text,

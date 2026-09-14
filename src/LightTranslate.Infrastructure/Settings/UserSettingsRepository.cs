@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LightTranslate.Core.Geometry;
 using LightTranslate.Core.Input;
 using LightTranslate.Infrastructure.Storage;
 using LightTranslate.Infrastructure.Translation;
@@ -312,7 +313,9 @@ public sealed class UserSettingsRepository
             Model = activeProfile.Model,
             UseDeepSeekNonThinking =
                 activeProfile.ThinkingMode == ThinkingMode.Disabled,
-            OcrHotkey = ocrHotkey
+            OcrHotkey = ocrHotkey,
+            // 读与写都经过这里，所以损坏的记忆尺寸在两个方向上都会被清掉。
+            CardSize = CardSizePolicy.Sanitize(settings.CardSize)
         };
     }
 

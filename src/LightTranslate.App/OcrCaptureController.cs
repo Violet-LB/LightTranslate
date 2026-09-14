@@ -43,8 +43,9 @@ internal sealed class OcrCaptureController : IDisposable
             return;
         }
 
-        // 视觉模式下要留着给「转 LaTeX」用。开关关闭时它恒为 null——
-        // 这是隐私默认值的落地点，不是 UI 提示。
+        // 视觉模式下要留着给「转 LaTeX」用。开关关闭时它恒为 null——这是隐私
+        // 开关的落地点，不是 UI 提示：截图字节根本不会被复制，也就不存在被
+        // 送出的路径，无论下游代码怎么写。
         byte[]? payload = null;
         var screenshotWillBeSent = _sendScreenshot();
 

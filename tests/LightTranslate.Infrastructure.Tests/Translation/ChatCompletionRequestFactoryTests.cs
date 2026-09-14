@@ -170,13 +170,15 @@ public sealed class ChatCompletionRequestFactoryTests
     }
 
     [Fact]
-    public void CreateLatexJson_WithImage_EmitsTextAndDataUrlParts()
+    public void CreateLatexJson_WithImageAndProseText_EmitsImageFirstThenTextPart()
     {
         byte[] png = [1, 2, 3, 4, 5];
+        const string prose =
+            "During the generation of step s_i, the model maintains state.";
         var json = ChatCompletionRequestFactory.CreateLatexJson(
             new LatexConversionRequest
             {
-                Text = "E = mc^2",
+                Text = prose,
                 Png = png
             },
             new TranslationServiceOptions(),
@@ -189,16 +191,14 @@ public sealed class ChatCompletionRequestFactoryTests
 
         Assert.Equal(JsonValueKind.Array, content.ValueKind);
         Assert.Equal(2, content.GetArrayLength());
-        Assert.Equal("text", content[0].GetProperty("type").GetString());
-        Assert.Equal(
-            "E = mc^2",
-            content[0].GetProperty("text").GetString());
-
-        var imageUrl = content[1];
+        // 图像排在前面：截图才是原文，OCR 文字只是旁证。
         Assert.Equal(
             "image_url",
-            imageUrl.GetProperty("type").GetString());
-        var url = imageUrl
+            content[0].GetProperty("type").GetString());
+        Assert.Equal("text", content[1].GetProperty("type").GetString());
+        Assert.Equal(prose, content[1].GetProperty("text").GetString());
+
+        var url = content[0]
             .GetProperty("image_url")
             .GetProperty("url")
             .GetString()!;
@@ -208,6 +208,53 @@ public sealed class ChatCompletionRequestFactoryTests
         Assert.Equal(
             png,
             Convert.FromBase64String(url[prefix.Length..]));
+    }
+
+    [Fact]
+    public void CreateLatexJson_WithImageAndFormulaGarbage_DropsTextPart()
+    {
+        // 失败样例：Tesseract 把 ŷ_i = f_θ(x_i) 认成 Gi = fo(xi)。
+        // 这段文字若被当成原文发出去，模型只会照抄它。
+        const string garbage = "Gi = fo(xi)";
+        var json = ChatCompletionRequestFactory.CreateLatexJson(
+            new LatexConversionRequest
+            {
+                Text = garbage,
+                Png = new byte[] { 7, 7 }
+            },
+            new TranslationServiceOptions(),
+            stream: false);
+
+        using var document = JsonDocument.Parse(json);
+        var content = document.RootElement
+            .GetProperty("messages")[1]
+            .GetProperty("content");
+
+        Assert.Equal(2, content.GetArrayLength());
+        Assert.DoesNotContain(garbage, json, StringComparison.Ordinal);
+        Assert.Equal(
+            TranslationPrompts.LatexImageOnlyUserHint,
+            content[1].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void CreateLatexJson_TextOnlyFormulaGarbage_StillSendsTextVerbatim()
+    {
+        // 纯文字路径是 2 MB 降级的落点：没有截图时这段文字是唯一的输入，
+        // 再坏也得原样发出去，不能丢成一个空请求。
+        const string garbage = "Gi = fo(xi)";
+        var json = ChatCompletionRequestFactory.CreateLatexJson(
+            new LatexConversionRequest { Text = garbage },
+            new TranslationServiceOptions(),
+            stream: false);
+
+        using var document = JsonDocument.Parse(json);
+        var content = document.RootElement
+            .GetProperty("messages")[1]
+            .GetProperty("content");
+
+        Assert.Equal(JsonValueKind.String, content.ValueKind);
+        Assert.Equal(garbage, content.GetString());
     }
 
     [Fact]
@@ -224,9 +271,36 @@ public sealed class ChatCompletionRequestFactoryTests
             .GetProperty("content");
 
         Assert.Equal(JsonValueKind.Array, content.ValueKind);
-        Assert.False(
-            string.IsNullOrWhiteSpace(
-                content[0].GetProperty("text").GetString()));
+        Assert.Equal(
+            "image_url",
+            content[0].GetProperty("type").GetString());
+        Assert.Equal(
+            TranslationPrompts.LatexImageOnlyUserHint,
+            content[1].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void CreateLatexJson_SystemPrompt_DemandsFaithfulMathTranscription()
+    {
+        var json = ChatCompletionRequestFactory.CreateLatexJson(
+            new LatexConversionRequest { Text = "E = mc^2" },
+            new TranslationServiceOptions(),
+            stream: false);
+
+        using var document = JsonDocument.Parse(json);
+        var systemPrompt = document.RootElement
+            .GetProperty("messages")[0]
+            .GetProperty("content")
+            .GetString()!;
+
+        Assert.Contains(@"\hat{", systemPrompt, StringComparison.Ordinal);
+        Assert.Contains(@"\mathbf{", systemPrompt, StringComparison.Ordinal);
+        Assert.Contains(@"f_\theta", systemPrompt, StringComparison.Ordinal);
+        // 图片优先于 OCR 文字，这是本轮修复「模型锚定识别错误」的核心句。
+        Assert.Contains(
+            "以图片为原文",
+            systemPrompt,
+            StringComparison.Ordinal);
     }
 
     [Fact]

@@ -18,6 +18,32 @@ internal static class WindowPlacementService
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpNoOwnerZOrder = 0x0200;
 
+    /// <summary>
+    /// 锚点所在显示器的工作区，换算成 DIP。卡片尺寸是 DIP，而 Win32 给的是
+    /// 物理像素，两者不能直接比。取锚点而不是当前窗口，与 PlaceAndShow 的
+    /// 定位口径保持一致。读不到时返回 default，调用方按「没有工作区约束」处理。
+    /// </summary>
+    internal static ScreenSize ResolveWorkAreaSizeInDips(ScreenPoint anchor)
+    {
+        var target = new NativePoint(
+            (int)Math.Round(anchor.X),
+            (int)Math.Round(anchor.Y));
+        var monitor = MonitorFromPoint(target, MonitorDefaultToNearest);
+        var monitorInfo = new MonitorInfo
+        {
+            Size = Marshal.SizeOf<MonitorInfo>()
+        };
+        if (!GetMonitorInfo(monitor, ref monitorInfo))
+        {
+            return default;
+        }
+
+        ReadDpi(monitor, out var dpiX, out var dpiY);
+        return new ScreenSize(
+            (monitorInfo.Work.Right - monitorInfo.Work.Left) / (dpiX / 96d),
+            (monitorInfo.Work.Bottom - monitorInfo.Work.Top) / (dpiY / 96d));
+    }
+
     internal static void MakeNonActivating(Window window)
     {
         var handle = new WindowInteropHelper(window).Handle;

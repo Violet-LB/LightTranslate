@@ -482,6 +482,8 @@ OCR 文本 / 可选的框选截图）发给模型，返回「简体中文译文 
 设置页新增「发送截图给视觉模型」开关，**默认关闭**。关闭时只发文字；开启后点击「转 LaTeX」
 时把当次框选截图以 base64 发给当前配置的翻译服务（该模型需支持图像输入）。
 
+> 本节的「默认关闭」已于 1.4.0 改为默认开启，并改成图像优先、OCR 文字降级为旁证。见下一节。
+
 **结构改动**
 
 - **不给 `TranslationMode` 加第三个值。** 仓库里有 4 处 `mode == Word ? ... : ...` 三元
@@ -551,4 +553,82 @@ OCR 文本 / 可选的框选截图）发给模型，返回「简体中文译文 
   不一致——这是**已实现范围之外的缺口**，不是 bug。
 - **`_latexSourceText` 无法清零**：它是 `string`，与既有 `_copyText` 同级的已知局限，不要当成
   「已全部清零」。
+- 真实在线响应未验证（与前几版相同）。
+
+## 1.4.0 记住卡片尺寸与公式识别质量
+
+两个独立的需求：设置页新增「记住翻译卡片的尺寸」；公式识别质量修复（现象是 `ŷ_i = f_θ(x_i)`
+被 Tesseract 认成 `Gi = fo(xi)`，模型只在外层套了一对 `$` 就还回来）。
+
+**根因核实（不是推测）**：用户 `settings.json` 里**没有 `latexSendScreenshot` 这个键**，
+反序列化取默认 `false`，所以那次框选的截图根本没发出去。而且即使开关打开，
+`BuildLatexUserContent` 仍把那段残缺文字作为第一个 content part 发过去，模型会顺着它编。
+
+**公式质量（四项一起）**
+
+- **视觉优先**：有截图时图像排在 content 数组**前面**，并新增
+  `Core/Translation/LatexTextTrustPolicy` 判断 OCR 文字是否像正常英文散文（存在长度 ≥ 3 的
+  连续拉丁字母串）。判为残缺片段时整段丢掉，改用 `LatexImageOnlyUserHint`。
+  为什么是这个判据：误判成「散文」只是退回今天的行为，误判成「垃圾」却会丢掉真实原文，
+  两个方向的代价不对称，所以判据刻意偏保守；`Gii = foo(xi)` 这种恰好产出长字母串的漏网
+  **故意接受**，由一条 `KnownLimitation` 测试钉住，免得日后被当成 bug。
+- **提示词重写**：`LatexSystemPrompt` 第 2 条展开为逐项要求（上下标含复合下标、`\hat`/`\bar`/
+  `\tilde`/`\vec`、`\mathbf`/`\boldsymbol`、希腊字母、分数根号求和积分矩阵分段函数），并新增
+  第 7 条明确「以图片为原文，文字只是本机 OCR 草稿，可能丢掉帽子与上下标、把 θ 认成 o」。
+- **小选区自动放大**：新增 `Core/Ocr/OcrImageSizePolicy`（4000 万像素上限、20 万像素放大
+  阈值、`MaximumDimension` 镜像 `OcrEngine.MaxImageDimension`）。`ScreenCaptureService` 拆成
+  `CaptureScreen` / `Upscale` / `EncodePng`，面积不超阈值的框选先 2× 高质量插值再编码，
+  放大后的实际宽高一并交给 `OcrImage`。Tesseract 与视觉请求同时受益。
+- **开关默认打开**：`ApplicationSettings.LatexSendScreenshot` 默认改 `true`。**属性初始值只在
+  JSON 缺少该键时生效**，所以旧版本显式存过 `false` 的文件保持关闭，不会被静默翻转；本机
+  `settings.json` 恰好没有这个键，所以直接吃到新默认。
+
+**结构改动**
+
+- **`CardSizePolicy`（Core/Geometry）+ `RememberedCardSize` / `CardSizeBounds`**：纯函数，决定
+  完成态卡片该用记忆尺寸还是内容自适应。存储层边界（100–4000）故意比卡片自身的 Min/Max 宽，
+  避免两处数字需要同步；记忆尺寸最多占工作区的 90%——卡片不可激活、没有系统边框，一旦底部
+  按钮栏被推出屏幕，用户没有任何可点的东西把它拉回来。工作区读不到时（窗口服务返回
+  `default`）**跳过**工作区约束而不是把尺寸压到卡片下限，后者会静默把卡片改小。
+- **复用 `ScreenSize`，没有新造类型。** 「`record struct` 的位置构造函数能否被
+  System.Text.Json 正确反序列化」是本轮唯一的真未知，先用一条往返测试验证过再动手接线。
+- **卡片不是设置的所有者**：`TranslationCardWindow` 构造函数收一个 `Func<RememberedCardSize>`，
+  拖拽结束时经新增的 `CardResized` 事件把尺寸交给控制器，再由组合根落盘。落盘挂在
+  `Thumb.DragCompleted` 而**不是** `DragDelta`——后者会让 `settings.json` 变成每秒几十次的
+  随机写，且写盘失败还会弹托盘气泡。
+- **生词本展开时记的是 `_collapsedCardHeight`**，不是 `Height`：否则展开态高度会成为下次的
+  基准，再展开又叠一层 `DefaultVocabularyExpansion`。
+- **跨所有者写冲突修复**：`MainWindow.SaveAndCloseAsync` 是拿它自己那份陈旧快照打底、再覆盖
+  本页字段的，设置窗开着时拖出的尺寸会被随后的「保存设置」覆盖回旧值。新增
+  `MainWindow.SyncCardSize`，由 `App.OnCardResized` 同步。
+- **`ShowLatexReady` 补调 `EnableResizingAfterLayout()`**：1.3.6 漏了这一步，纯公式卡此前
+  **完全不能调整大小**；默认开启视觉开关后，这条路径正是公式裁选的常见落点。
+- 新增只读辅助 `WindowPlacementService.ResolveWorkAreaSizeInDips(anchor)`，不动
+  `PlaceAndShow` 的 DPI 处理。
+- `latex_requested` 诊断增加 `textDropped` 布尔——只记「丢没丢」，不记内容。
+
+**构建与测试**
+
+- Release 构建 0 警告、0 错误。
+- 测试结果：Core **169** 项（1.3.6 为 117）、Infrastructure **127** 项（1.3.6 为 112），
+  共 **296/296 通过**。
+- 新增测试里价值最高的两条：`LatexConversion_WithFormulaGarbageAndImage_DropsOcrTextOverTheWire`
+  用本机真实 TCP 假服务断言那段残缺文字**没有上线**——这是修复真的到达线上的证据；
+  `SaveAndLoadAsync_RoundTripsCardSize` 是 `record struct` 反序列化可行性的闸门。
+- 隐私闸门继续通过：开关关闭时请求体里不含任何图像字段。
+
+**本轮未人工验证**
+
+- **视觉模型的真实输出质量完全未验证**，而本轮改的正是它的输入（图像优先、丢文字、2× 放大、
+  默认开启），所以此前的任何经验都不再适用。**这是本轮最大的未知**，必须以图 4 为基准复测。
+- **2× 放大的收益没有度量过**：无真实视觉端点，只能说它不会突破 2 MB 预算（预算检查的是最终
+  PNG 字节）。`roadmap.md` §7.2 原本主张做成可选开关、对着真实端点对照度量，本轮是自动放大，
+  该主张仍未满足。A/B 办法：临时把 `OcrImageSizePolicy.MaximumUpscaleArea` 置 0 重建。
+- **App 项目零自动化测试是既有状况**：`EnableResizingAfterLayout` 的 dispatcher 回调、
+  `ResizeThumb_OnDragCompleted` 与最后一次 `DragDelta` 的先后、`SyncCardSize`、8 处 XAML
+  `DragCompleted` 挂接、以及被放开的纯公式卡的抽屉排版——**全部只有构建验证**。
+- **`ContainsProseWord` 的判据只有合成用例**：真实论文段落、全大写缩写段落、中英混排都未试过。
+- **套用记忆尺寸后的重新定位观感未看**：加载态到完成态本来就会跳一下，记忆尺寸是 1100×900
+  时跳得更明显。
+- `Windows.Media.Ocr` 分支不可达（既有债务），只能实测 Tesseract 路径。
 - 真实在线响应未验证（与前几版相同）。

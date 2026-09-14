@@ -93,7 +93,7 @@ public sealed class LocalHttpServerIntegrationTests
     }
 
     [Fact]
-    public async Task LatexConversion_WithImage_SendsDataUrlOverTheWire()
+    public async Task LatexConversion_WithProseTextAndImage_SendsBothOverTheWire()
     {
         const string response =
             """
@@ -104,6 +104,8 @@ public sealed class LocalHttpServerIntegrationTests
               ]
             }
             """;
+        const string prose =
+            "The energy of the system satisfies the relation below.";
         await using var server = new LocalFakeChatServer(
             "application/json",
             response);
@@ -116,7 +118,7 @@ public sealed class LocalHttpServerIntegrationTests
         var latex = await service.ConvertToLatexAsync(
             new LatexConversionRequest
             {
-                Text = "E = mc^2",
+                Text = prose,
                 Png = new byte[] { 137, 80, 78, 71 }
             },
             CreateOptions(server.BaseUrl),
@@ -129,7 +131,47 @@ public sealed class LocalHttpServerIntegrationTests
         Assert.Contains(
             "\"data:image/png;base64,",
             server.RequestBody);
+        // 像散文的 OCR 文字仍然一并送出。
+        Assert.Contains(prose, server.RequestBody);
         Assert.Equal("Bearer integration-test-key", server.Authorization);
+    }
+
+    [Fact]
+    public async Task LatexConversion_WithFormulaGarbageAndImage_DropsOcrTextOverTheWire()
+    {
+        const string response =
+            """
+            {
+              "model": "fake-vision-model",
+              "choices": [
+                { "message": { "content": "$\\hat{y}_i = f_\\theta(\\mathbf{x}_i)$" } }
+              ]
+            }
+            """;
+        const string garbage = "Gi = fo(xi)";
+        await using var server = new LocalFakeChatServer(
+            "application/json",
+            response);
+        using var httpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+        var service = new OpenAiCompatibleTranslationService(httpClient);
+
+        await service.ConvertToLatexAsync(
+            new LatexConversionRequest
+            {
+                Text = garbage,
+                Png = new byte[] { 137, 80, 78, 71 }
+            },
+            CreateOptions(server.BaseUrl),
+            CancellationToken.None);
+        await server.Completion;
+
+        // 本轮公式质量修复的核心闸门：被 OCR 弄坏的片段不能上到线上，
+        // 否则模型会锚定它，把 ŷ_i = f_θ(x_i) 抄成 G_i = f_o(x_i)。
+        Assert.DoesNotContain(garbage, server.RequestBody);
+        Assert.Contains("\"image_url\"", server.RequestBody);
     }
 
     [Fact]
@@ -159,7 +201,8 @@ public sealed class LocalHttpServerIntegrationTests
             CancellationToken.None);
         await server.Completion;
 
-        // 隐私默认值的自动化闸门：不带截图时请求体里不能出现任何图像字段。
+        // 隐私开关关闭路径的自动化闸门：截图字节根本不会被复制，
+        // 因此请求体里不能出现任何图像字段。
         Assert.DoesNotContain("image_url", server.RequestBody);
         Assert.DoesNotContain("base64", server.RequestBody);
     }
