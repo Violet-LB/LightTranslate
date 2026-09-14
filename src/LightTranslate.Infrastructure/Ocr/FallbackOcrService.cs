@@ -63,6 +63,14 @@ public sealed class FallbackOcrService : IOcrService, IDisposable
             {
                 throw;
             }
+            catch (OcrException)
+            {
+                // A successful recognition that found no English is a verdict
+                // about the image, not an engine failure. Sweeping it into
+                // windowsFailure would rerun Tesseract for nothing and report
+                // "engine unavailable" instead of "no English text found".
+                throw;
+            }
             catch (Exception exception)
             {
                 windowsFailure = exception;

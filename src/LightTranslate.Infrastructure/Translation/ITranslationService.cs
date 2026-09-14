@@ -12,6 +12,11 @@ public interface ITranslationService
         IProgress<string>? progress,
         CancellationToken cancellationToken);
 
+    Task<string> ConvertToLatexAsync(
+        LatexConversionRequest request,
+        TranslationServiceOptions options,
+        CancellationToken cancellationToken);
+
     Task<ConnectionTestResult> TestConnectionAsync(
         TranslationServiceOptions options,
         CancellationToken cancellationToken);

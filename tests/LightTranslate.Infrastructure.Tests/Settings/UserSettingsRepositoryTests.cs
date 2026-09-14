@@ -1,6 +1,7 @@
 using System.Text;
 using System.IO;
 using LightTranslate.Infrastructure.Settings;
+using LightTranslate.Infrastructure.Storage;
 using LightTranslate.Infrastructure.Translation;
 
 namespace LightTranslate.Infrastructure.Tests.Settings;
@@ -109,6 +110,51 @@ public sealed class UserSettingsRepositoryTests
             loaded.Settings.DisabledApplications);
     }
 
+    [Fact]
+    public async Task LoadAsync_MissingLatexScreenshotKey_DefaultsToOff()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(
+            settingsPath,
+            """
+            {
+              "ocrHotkey": "F8",
+              "hasCompletedOnboarding": true
+            }
+            """);
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+
+        var loaded = await repository.LoadAsync();
+
+        // 隐私开关的默认值必须是关，旧设置文件缺这个键时也不能变成开。
+        Assert.False(loaded.Settings.LatexSendScreenshot);
+    }
+
+    [Fact]
+    public async Task SaveAndLoadAsync_RoundTripsLatexScreenshotSwitch()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+        var loaded = await repository.LoadAsync();
+
+        await repository.SaveAsync(loaded with
+        {
+            Settings = loaded.Settings with
+            {
+                LatexSendScreenshot = true
+            }
+        });
+        var reloaded = await repository.LoadAsync();
+
+        Assert.True(reloaded.Settings.LatexSendScreenshot);
+    }
+
     [Theory]
     [InlineData("Ctrl+Shift+O", "F8")]
     [InlineData("F12", "F8")]
@@ -209,10 +255,256 @@ public sealed class UserSettingsRepositoryTests
         var encrypted = await File.ReadAllBytesAsync(path);
         var restored = await store.ReadAsync(CancellationToken.None);
 
-        Assert.Equal(secret, restored);
+        Assert.Equal(CredentialReadStatus.Loaded, restored.Status);
+        Assert.Equal(secret, restored.Payload);
         Assert.DoesNotContain(
             secret,
             Encoding.UTF8.GetString(encrypted));
+    }
+
+    [Fact]
+    public async Task LoadAsync_PreservesUnreadableSettingsFileInsteadOfDiscardingIt()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(settingsPath, "{broken");
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+
+        var loaded = await repository.LoadAsync();
+
+        Assert.Equal(StorageLoadStatus.Recovered, repository.LoadStatus);
+        Assert.True(repository.RecoveredFromUnreadableFile);
+        Assert.NotNull(repository.LastBackupPath);
+        Assert.True(File.Exists(repository.LastBackupPath));
+        Assert.Equal(
+            "{broken",
+            await File.ReadAllTextAsync(repository.LastBackupPath!));
+        Assert.False(File.Exists(settingsPath));
+        Assert.Equal(
+            "https://api.deepseek.com",
+            loaded.Settings.BaseUrl);
+    }
+
+    [Fact]
+    public async Task SaveAsync_AfterRecoveredLoad_KeepsKeysOfUnknownProfiles()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(settingsPath, "{broken");
+        var apiKeyStore = new MemoryApiKeyStore(
+            """
+            {"version":2,"apiKeys":{"glm":"glm-secret"}}
+            """);
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            apiKeyStore);
+
+        var loaded = await repository.LoadAsync();
+        Assert.Equal("glm-secret", loaded.GetApiKey("glm"));
+
+        // 重建后的 profile 集合只有一个默认项，不能据此把 "glm" 的 Key 当成孤儿删掉。
+        await repository.SaveAsync(loaded);
+
+        Assert.Contains("glm-secret", apiKeyStore.Value);
+    }
+
+    [Fact]
+    public async Task SaveAsync_KeepsKeysForProfilesOutsideTheCurrentSet()
+    {
+        using var directory = new TemporaryDirectory();
+        var apiKeyStore = new MemoryApiKeyStore();
+        var repository = new UserSettingsRepository(
+            Path.Combine(directory.Path, "settings.json"),
+            apiKeyStore);
+        await repository.LoadAsync();
+        var snapshot = SettingsSnapshot.CreateDefault();
+
+        // 仓储不再自行判断「孤儿凭据」。清理发生在设置窗口：它只把当前配置的
+        // Key 交给仓储，删除配置本身就已经把对应 Key 排除掉了。
+        await repository.SaveAsync(snapshot with
+        {
+            ApiKeys = new Dictionary<string, string>
+            {
+                [snapshot.ActiveTranslationProfile.Id] = "current-key",
+                ["removed-profile"] = "orphan-key"
+            }
+        });
+
+        Assert.Contains("current-key", apiKeyStore.Value);
+        Assert.Contains("orphan-key", apiKeyStore.Value);
+    }
+
+    [Fact]
+    public async Task SaveAsync_AfterRecoveredLoad_KeepsKeysTheCallerCannotKnowAbout()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(settingsPath, "{broken");
+        var apiKeyStore = new MemoryApiKeyStore(
+            """
+            {"version":2,"apiKeys":{"glm":"glm-secret"}}
+            """);
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            apiKeyStore);
+        await repository.LoadAsync();
+
+        // 模拟真实入口：设置窗口用「重建后的 profile 列表」构造字典，所以它
+        // 不可能包含 glm 的 Key。仓储必须把加载时读到的 Key 并回去，否则
+        // 用户点一次保存，凭据就被整份覆写成空文档且无备份可恢复。
+        var rebuiltBySettingsWindow = SettingsSnapshot.CreateDefault();
+        Assert.DoesNotContain(
+            "glm",
+            rebuiltBySettingsWindow.ApiKeys.Keys);
+
+        await repository.SaveAsync(rebuiltBySettingsWindow);
+
+        Assert.Contains("glm-secret", apiKeyStore.Value);
+    }
+
+    [Fact]
+    public async Task SaveAsync_ClearsKeysOnceTheCredentialWasWrittenAgain()
+    {
+        using var directory = new TemporaryDirectory();
+        var apiKeyStore = new UnreadableApiKeyStore();
+        var repository = new UserSettingsRepository(
+            Path.Combine(directory.Path, "settings.json"),
+            apiKeyStore);
+        await repository.LoadAsync();
+        var snapshot = SettingsSnapshot.CreateDefault();
+        var profileId = snapshot.ActiveTranslationProfile.Id;
+
+        await repository.SaveAsync(snapshot with
+        {
+            ApiKeys = new Dictionary<string, string>
+            {
+                [profileId] = "sk-new"
+            }
+        });
+        Assert.Equal(
+            CredentialReadStatus.Loaded,
+            repository.CredentialStatus);
+
+        // 写入成功后护栏必须解除，否则「清空 API Key」会被静默丢弃，
+        // 重启后旧 Key 又从磁盘复活。
+        await repository.SaveAsync(snapshot);
+
+        Assert.Equal(2, apiKeyStore.WriteCount);
+        Assert.DoesNotContain("sk-new", apiKeyStore.LastPayload);
+    }
+
+    [Fact]
+    public async Task LoadAsync_RefusesWritesWithoutMovingALockedFile()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(
+            settingsPath,
+            """{"model":"kept-model"}""");
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+
+        // 独占打开模拟「被其他程序占用」：文件很可能完好，只是此刻读不出来。
+        using (new FileStream(
+                   settingsPath,
+                   FileMode.Open,
+                   FileAccess.ReadWrite,
+                   FileShare.None))
+        {
+            await repository.LoadAsync();
+
+            Assert.Equal(
+                StorageLoadStatus.Unreadable,
+                repository.LoadStatus);
+            Assert.True(repository.IsWriteRefused);
+            Assert.Null(repository.LastBackupPath);
+            Assert.True(File.Exists(settingsPath));
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_ReportsUnreadableCredentialInsteadOfEmptyKeys()
+    {
+        using var directory = new TemporaryDirectory();
+        var repository = new UserSettingsRepository(
+            Path.Combine(directory.Path, "settings.json"),
+            new UnreadableApiKeyStore());
+
+        var loaded = await repository.LoadAsync();
+
+        Assert.Equal(CredentialReadStatus.Failed, repository.CredentialStatus);
+        Assert.True(repository.HasUnreadableCredential);
+        Assert.Empty(loaded.ApiKeys);
+    }
+
+    [Fact]
+    public async Task SaveAsync_KeepsCredentialFileWhenItCannotBeDecrypted()
+    {
+        using var directory = new TemporaryDirectory();
+        var apiKeyStore = new UnreadableApiKeyStore();
+        var repository = new UserSettingsRepository(
+            Path.Combine(directory.Path, "settings.json"),
+            apiKeyStore);
+        await repository.LoadAsync();
+
+        await repository.SaveAsync(SettingsSnapshot.CreateDefault());
+
+        // 内存里没有任何 Key 时写入会覆盖掉唯一还可能被抢救的密文。
+        Assert.Equal(0, apiKeyStore.WriteCount);
+    }
+
+    [Fact]
+    public async Task SaveAsync_WritesCredentialsOnceTheUserSuppliesAKey()
+    {
+        using var directory = new TemporaryDirectory();
+        var apiKeyStore = new UnreadableApiKeyStore();
+        var repository = new UserSettingsRepository(
+            Path.Combine(directory.Path, "settings.json"),
+            apiKeyStore);
+        await repository.LoadAsync();
+        var snapshot = SettingsSnapshot.CreateDefault();
+        var profileId = snapshot.ActiveTranslationProfile.Id;
+
+        await repository.SaveAsync(snapshot with
+        {
+            ApiKeys = new Dictionary<string, string>
+            {
+                [profileId] = "sk-user-supplied"
+            }
+        });
+
+        Assert.Equal(1, apiKeyStore.WriteCount);
+    }
+
+    [Fact]
+    public async Task SaveAsync_IsRefusedWhenTheOriginalCannotBePreserved()
+    {
+        using var directory = new TemporaryDirectory();
+        var settingsPath = Path.Combine(directory.Path, "settings.json");
+        await File.WriteAllTextAsync(settingsPath, "{broken");
+        var repository = new UserSettingsRepository(
+            settingsPath,
+            new MemoryApiKeyStore());
+
+        // 独占打开让读取与改名同时失败，构造出「读了但备份不了」的真实现场。
+        using (new FileStream(
+                   settingsPath,
+                   FileMode.Open,
+                   FileAccess.ReadWrite,
+                   FileShare.None))
+        {
+            await repository.LoadAsync();
+            Assert.Equal(
+                StorageLoadStatus.Unreadable,
+                repository.LoadStatus);
+
+            await Assert.ThrowsAsync<StorageWriteRefusedException>(
+                () => repository.SaveAsync(
+                    SettingsSnapshot.CreateDefault()));
+        }
     }
 
     private sealed class MemoryApiKeyStore : IApiKeyStore
@@ -224,14 +516,38 @@ public sealed class UserSettingsRepositoryTests
 
         internal string Value { get; private set; }
 
-        public Task<string> ReadAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(Value);
+        internal int WriteCount { get; private set; }
+
+        public Task<CredentialReadResult> ReadAsync(
+            CancellationToken cancellationToken) =>
+            Task.FromResult(CredentialReadResult.Loaded(Value));
 
         public Task WriteAsync(
-            string apiKey,
+            string payload,
             CancellationToken cancellationToken)
         {
-            Value = apiKey;
+            Value = payload;
+            WriteCount++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class UnreadableApiKeyStore : IApiKeyStore
+    {
+        internal int WriteCount { get; private set; }
+
+        internal string LastPayload { get; private set; } = string.Empty;
+
+        public Task<CredentialReadResult> ReadAsync(
+            CancellationToken cancellationToken) =>
+            Task.FromResult(CredentialReadResult.Failed);
+
+        public Task WriteAsync(
+            string payload,
+            CancellationToken cancellationToken)
+        {
+            WriteCount++;
+            LastPayload = payload;
             return Task.CompletedTask;
         }
     }

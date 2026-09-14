@@ -268,3 +268,287 @@
 - 真实 WinForms 目标窗口回归验证通过：拖选后 `selection_captured`（ClipboardFallback，
   长度 47）。
 - 版本号提升到 `1.3.1`，Release 构建与全量测试通过。
+
+## 1.3.2 跨显示器划词图标 DPI 修复
+
+- 修正 `SelectionIconWindow` 在非 100% 缩放显示器上出现时被裁切的问题：固定 DIP 尺寸
+  改为填充布局，并在 `WM_DPICHANGED` 之后重新断言物理矩形。
+- `WindowPlacementService.PlaceAndShow` 增加「设计尺寸」参数与 `ApplyPhysicalRect`，
+  在窗口按下前把 `Left/Top` 换算到目标显示器比例，使 HWND 直接建在目标显示器上。
+- 审查发现回退分支（窗口尚无 `PresentationSource` 时）把换算比例写反了：该值是第 85 行
+  除法所需的「像素/DIP」，却写成了 `96 / dpi`（其倒数）。150% 显示器下会把 Left/Top
+  放大 2.25 倍，使首次定位落到错误位置、随后才被 `SetWindowPos` 掩盖。已改为
+  `dpi / 96`，与 `TransformToDevice.M11` 分支一致。
+
+## 1.3.3 持久化安全、OCR 错误分类与版本号单一真源
+
+本版本的起点是 `docs/roadmap.md` 第八节的 1.3.3 批次。
+
+**P0：三个持久化文件共用「读取失败即视为空、随后写入即销毁」模式**
+
+- 新增 `Storage/StorageFile.cs`：写临时文件 → `FileOptions.WriteThrough` 与
+  `Flush(flushToDisk: true)` 刷盘 → 再改名；掉电不再可能留下被误判为损坏的截断文件。
+- 新增 `StorageLoadStatus`，三个仓储区分四种状态：`Missing`（首次使用）／`Loaded`／
+  `Recovered`（内容无法解析、原文件已改名备份）／`Unreadable`（当前读不出来，拒绝写入）。
+  读取失败与解析失败分开处理：文件被其他程序占用时**不再**把很可能完好的文件改名搬走，
+  而是本会话内拒绝一切写入，避免覆盖。
+- `StorageWriteRefusedException` 让界面能说明「为什么没保存」，而不是复用通用 IO 文案。
+- `settings.json` 与 `vocabulary.json` 的内存快照同时暴露加载状态，设置页与生词本窗口
+  在顶部显示可见的红色提示条（说明原因与备份路径）。
+- `credentials.dat`：`ReadAsync` 返回 `CredentialReadResult`，区分「没有凭据」与
+  「解密失败」；`WriteAsync` **不再删除文件**，空载荷写成一份可解密的空文档。
+- 设置窗口保存不再销毁「元数据已丢失的配置」的凭据：recovered 加载时仓储会把自己在
+  加载阶段读到的 Key 并回待写字典（调用方同名覆盖）。这是本轮审查发现的残留路径，
+  否则用户点一次保存就会把自定义配置的 API Key 整份抹掉且无备份。
+- 仓储不再自行判断「孤儿凭据」。清理发生在设置窗口：它只把当前配置的 Key 交给仓储，
+  删除配置本身就已排除对应 Key。少一处能静默删除密钥的地方。
+- 凭据写入成功后刷新凭据状态，使「清空 API Key」不再被静默跳过、恢复横幅也不再重复。
+- `vocabulary.json` 加载不再顺带做清理：`Id` 缺失改为补新 Id、`null` 字符串归一为空串，
+  `null` 词条不再导致启动时 `NullReferenceException` 退出。
+- 回归：以上均为「先备份、后覆盖」，在无法备份时拒绝写入；`Unreadable` 状态下设置页会
+  明确提示原因与处置方式。
+
+**OCR 与错误分类**
+
+- 划词捕获在 OCR 回退 `await` 之后补上版本复查：此前用户取消后，过期的本地识别结果仍会
+  改写当前选区并在旧位置重新弹出划词图标（仅 Foxit 走该路径）。
+- `TesseractOcrEngine` 在耗时的 `GetText()` 之后补一次取消检查。
+- `FallbackOcrService` 的 Windows 分支补 `catch (OcrException) { throw; }`：识别成功但
+  无英文是图像结论而非引擎故障，此前会被当成故障白跑一遍 Tesseract，并在两个引擎都
+  无所得时误报「OCR 引擎不可用」。
+- 畸形 SSE 分片抛出的 `InvalidDataException` 映射为 `InvalidResponse`（它继承
+  `SystemException` 而非 `IOException`，此前整条逃出错误映射）。
+- 配置类错误（未配置 Key／配置无效／无权限）不再显示「重新尝试」，改为提供「打开设置」；
+  此前这类卡片既无法通过重试解决，也没有任何通往设置页的入口。
+- 生词本保存失败在窗口与卡片两条路径上都给出中文原因（含「拒绝写入」这一终态），
+  不再显示带绝对路径的英文框架消息，也不再吞掉重名等校验原因。
+- 保存设置改为先落盘再写注册表 Run 项：存储写入失败不再被误报成
+  「无法修改开机启动设置」。
+
+**版本号单一真源**
+
+- `LightTranslate.App.csproj` 的 `<VersionPrefix>` 成为唯一真源；`build-release.ps1`
+  从中读取并校验，把 `-p:Version` 传给 restore/build/test/publish 四个阶段
+  （此前只传给 publish，直接跑默认参数会产出错误版本号的安装包）。
+- `packaging/LightTranslate.iss` 去掉兜底版本号，缺少 `-DAppVersion` 时直接编译失败。
+- `app.manifest` 的 `assemblyIdentity` 版本由发布脚本校验一致性。
+- `test-installer.ps1` 改取最近生成的安装包并打印实际路径，不再硬编码版本号。
+- 文档同步：`CLAUDE.md` 与 `docs/release.md` 的发布命令已更新。
+
+**构建与产物**
+
+- Release 构建 0 警告、0 错误。
+- 测试结果：Core 81 项、Infrastructure 97 项，共 178/178 通过（1.3.1 时为 160 项）。
+- 安装包：`artifacts/installer/LightTranslate-Setup-1.3.3-x64.exe`，
+  SHA-256 `40d9ead82516d1279d4d862796550b4c3c0e8a36e6324eab5d100533ba43683a`；
+  已验证 `ProductVersion`/`FileVersion` 均为 1.3.3。
+- 1.3.2 的安装包未被删除，已移到 `artifacts/backup-installer/`。
+
+**本轮未人工验证**
+
+- 新增的两个恢复提示条只做了静态核对（XML 良构、令牌在两套主题中都存在、`x:Name` 与
+  code-behind 对齐），**没有真实打开窗口目检**——本轮未运行应用。
+- 恢复路径没有在真实运行中复现过：备份文件的实际生成、提示条的实际外观、以及
+  `Unreadable` 状态下托盘开关被拒绝写入时的观感，均只有单元测试覆盖。
+- 真实 DeepSeek 在线响应、多显示器/不同缩放的视觉验收仍然未做（与 1.3.2 相同）。
+
+## 1.3.4 设置页滚轮误触与卡顿修复
+
+- **用户反馈**：在实际体验 1.3.3 时发现「在设置里操作特别卡顿（有时，比如鼠标滚轮上下
+  滚动时）」。
+- **根因**：WPF 的 `ComboBox` 只要曾经获得过键盘焦点（例如用户点过一次并选了模型），
+  即使下拉框处于关闭状态，也会把滚轮当成换项操作——官方 `OnMouseWheel` 的门槛只有
+  `IsKeyboardFocusWithin`，没有 `IsMouseOver` 或空列表判断。而设置页里的「换项」并不
+  无害：
+  - `ProfileComboBox` → `CaptureCurrentProfile()` + `PopulateProfileFields()` 重建整个
+    表单，并取消进行中的连接测试；
+  - `InstalledApplicationsComboBox` → 把光标经过的程序**静默写进软件禁用名单**，
+    并调用 `DisabledApplicationsBox.ScrollToEnd()`；
+  - `ThinkingModeComboBox`／`ReasoningEffortComboBox`／`OcrHotkeyComboBox` → 静默改变
+    将被保存的值（例如把 OCR 快捷键从 `F8` 改掉）。
+  另外 `ComboBox` 会把滚轮事件标记为已处理，所以页面本身根本不滚动。这同时解释了
+  「卡顿」（每次换项都要重建表单／滚动列表框）与「有时」（只有焦点落在下拉框上时才会
+  触发，取决于用户此前点没点过、光标经不经过）。
+- **修法**：在 `App.xaml` 的隐式 `ComboBox` 样式中挂 `PreviewMouseWheel`，下拉关闭时
+  拦下滚轮并**转发给外层滚动区**（这样页面仍能正常滚动，而不是滚不动）；下拉展开时
+  保持原有滚动列表的行为。一处修改覆盖全应用所有下拉框。
+- **验证**：用隔离的 WPF 测试台复刻 WPF 的输入派发顺序（先 `PreviewMouseWheel` 隧道，
+  未被处理才冒泡 `MouseWheel`），实测结果：
+  - 无修复：三次滚轮把 `SelectedIndex` 从 1 变成 4，`VerticalOffset` 保持 0（页面不滚）；
+  - 有修复：`SelectedIndex` 保持 1，`VerticalOffset` 从 0 变为 48（页面正常滚动）。
+  该测试台是临时脚本，**未纳入仓库**；`App.xaml` 的 `EventSetter` 与处理函数签名由 XAML
+  编译器在构建期校验（写错会直接构建失败），但 App 层仍无自动化测试项目。
+- Release 构建 0 警告、0 错误；测试结果：Core 81 项、Infrastructure 97 项，共 178/178 通过。
+- 安装包：`artifacts/installer/LightTranslate-Setup-1.3.4-x64.exe`，
+  SHA-256 `405c303156cca604acfa55efc76e024bfca88f7de52bb2fc748e4710a6b32f48`。
+- 已在本机静默安装并启动验证：安装版本 `1.3.4`，进程存活且响应，工作集 179 MiB；本地用户数据（`settings.json`／`credentials.dat`／`vocabulary.json`）时间戳未变。
+- 1.3.3 的安装包已移到 `artifacts/backup-installer/`，其文档记录的 SHA-256 仍可核验。
+- **未验证**：以上验证均为程序化派发事件，**没有用真实鼠标滚轮人工确认**；请在实际滚动
+  设置页时确认卡顿是否消失、页面是否正常滚动。
+
+## 1.3.5 翻译卡片钉住功能
+
+**做了什么**
+
+- 翻译完成后的卡片右上角新增钉子按钮：钉住后卡片不再被「点击别处、切到禁用应用、托盘
+  暂停划词、开始 OCR 框选」收起，后续划词/OCR 翻译**另开一张新卡片**，从而支持多张结果
+  并排对照。卡片自身的关闭按钮与 `Esc` 仍然生效；点击卡片外部不再关闭钉住的卡片。
+- `Esc` 改为逐张收起：先收未钉住的当前卡片，之后每按一次收**最近钉住**的那张。
+- 同时最多钉住 5 张，钉第 6 张时自动收起最早钉住的那张。
+- 钉住状态与卡片位置都不落盘，仅本次会话有效（`settings.json` 未新增字段，设置页未改）。
+- 钉住按钮只在完成态可见。进行中的卡片钉不住，避免把请求与取消绑死；错误态也不给钉，
+  否则会出现「在钉住的卡片上点重试、结果写进了另一张卡」的串卡错乱。
+
+**结构改动**
+
+- `SelectionTranslationController` 由「单个 `_translationCard` 字段」（划词与 OCR 共用）改为
+  管理「一张可复用的活动卡 + 至多 5 张钉住卡」，卡片按需创建、关闭时经 `Closed` 事件移出集合。
+- 三个必须维持的不变式：活动卡永不处于钉住态；钉住先后序单独用 `_pinnedOrder` 记录
+  （不能用卡片创建序）；`Closed` 是卡片移出集合的唯一入口。后两条对应两个真实陷阱——
+  用户「钉 A → 钉 B → 取消钉住 A → 再钉 A」会让创建序与钉住序脱钩；而关掉正在接收输出的
+  卡片之前若不先作废请求，迟到的流式回写会打在已关闭的窗口上（WPF 对已关闭窗口的
+  `Show()` 会抛 `InvalidOperationException`，直接崩在 UI 线程）。
+- 所有与某次请求绑定的回写改为捕获局部 `card` 变量并加 `IsClosed` 守卫，不再读会被
+  钉住/切卡改变的 `_activeCard`；`BeginOperation()` 提到 `ShowLoadingNear()` 之前，
+  否则旧请求的流式回调会晚一步失效、把上一段文字写进新卡。
+- 上限驱逐与 `Esc` 取舍抽成 `LightTranslate.Core` 的 `CardPinPolicy`（纯函数），
+  这是本次唯一拿到自动化覆盖的部分。
+- 钉子按钮是 `ToggleButton`，样式触发器按「未选中 → 选中 → 选中+悬停/按下」由弱到强声明
+  （同属性上后声明的触发器胜出）；图标 `Path` 的 `Stroke` 绑定 `AncestorType=ToggleButton`
+  ——`Button` 与 `ToggleButton` 是兄弟类型，写成 `AncestorType=Button` 会让绑定静默失败、
+  图标完全不渲染，且**构建期不报错**。
+
+**构建与测试**
+
+- Release 构建 0 警告、0 错误。
+- 测试结果：Core 89 项（新增 `CardPinPolicyTests` 6 项）、Infrastructure 97 项，
+  共 186/186 通过。
+- 启动冒烟：`scripts/run-app.ps1` 起应用后诊断写出 `listener_started`，控制器构造函数
+  改动（卡片改为按需创建）没有破坏启动。
+
+**发布与安装验证**
+
+- `VersionPrefix` 升到 `1.3.5`，`app.manifest` 的 `assemblyIdentity` 同步为 `1.3.5.0`。
+- 安装包：`artifacts/installer/LightTranslate-Setup-1.3.5-x64.exe`，
+  SHA-256 `bf251b342df548e293dbf0305f5e02b33d011ceafedeb21dc11cdbfa3fd0662a`；
+  已验证安装后 `DisplayVersion` 为 `1.3.5`、`FileVersion` 为 `1.3.5.0`。
+- 1.3.4 的安装包已移到 `artifacts/backup-installer/`（`build-release.ps1` 会先清空
+  `artifacts/installer`，所以旧包必须在打包前手动移走）。
+- `scripts/test-installer.ps1` 通过：静默安装 → 启动（进程存活且响应）→ 卸载 →
+  安装目录与 `HKCU\...\Run` 项均已清理。
+- 已在本机正式安装 1.3.5：启动后进程存活、响应正常，工作集约 188 MiB；
+  `settings.json`／`credentials.dat`／`vocabulary.json` 三个文件的时间戳未变。
+
+**顺带修复：两个 PowerShell 脚本被中文注释吞行**
+
+- 起因是 `test-installer.ps1` 在未传 `-InstallerPath` 时报
+  `Cannot bind argument to parameter 'LiteralPath' because it is null`。
+- 根因：这两个 `.ps1` 是**无 BOM 的 UTF-8**，Windows PowerShell 5.1 按 ANSI（本机
+  cp936）解码，个别中文注释行会把行尾 CRLF 当成双字节字符的尾字节吃掉，**下一行被整行
+  并入注释**。用引擎自己的解析器比对「文件实际行数 vs 解析行数」可稳定检出。
+- 受影响的两处（均为静默失效，无任何报错）：
+  - `test-installer.ps1:19` 吞掉第 20 行的 `$installerDirectory = Join-Path ...`，
+    导致未传 `-InstallerPath` 时脚本必然失败；
+  - `build-release.ps1:3` 吞掉第 4 行的 `[ValidatePattern(...)]`，
+    导致 `-Version` 的参数格式校验一直没生效（不一致时的显式抛错仍在，所以发布未受影响）。
+- 修法：这两个文件改存为 **UTF-8 with BOM**。修后按同一方法复查全部 11 个脚本，
+  实际行数与解析行数全部一致、解析错误为 0。其余脚本本次未动（仍是 no-BOM），
+  后续新增中文注释行仍可能踩到同一个坑。
+
+**本轮未人工验证**
+
+- App 项目没有自动化测试项目，本次改动的绝大部分（多卡生命周期、钉住按钮的可见性与
+  外观、`Esc` 逐张顺序、关闭与取消的语义分化、上限驱逐）**只有静态核对与构建期校验**。
+  `CardPinPolicy` 的纯逻辑有单测，但「控制器是否按它执行」没有。
+- 以下项目**未在真实运行中目检**（`docs/selection-capture.md` 的人工复测清单已补第 13–15 条）：
+  新卡片是否稳定盖在钉住卡之上、钉住期间前台窗口是否仍不被抢焦点、`Esc` 连按的逐张顺序
+  （尤其「钉 A → 钉 B → 取消钉住 A → 重新钉 A」这条会打乱创建序的路径）、钉子按钮激活态
+  在深浅主题下的颜色、多显示器/不同缩放下的钉住卡缩放、托盘退出时多卡清理无异常。
+- 已知残余风险（未复现）：钉住卡片让「复制译文」在划词捕获窗口期内可点，而
+  `ClipboardSelectionReader` 仅凭剪贴板序列号变化判定模拟复制是否生效，理论上可能把卡片
+  刚写入的译文误判为选中文字、弹出一张「译文之译文」的卡。点击卡片本身会触发
+  `CancelAndHideTransientWindows()` 作废捕获，所以按现有代码路径不可达，本轮未加窄守卫。
+- 真实 DeepSeek 在线响应未验证（与前几版相同；自动化测试仍只使用本机 TCP 假 HTTP 服务）。
+
+## 1.3.6 OCR 公式转 LaTeX
+
+**做了什么**
+
+翻译卡片完成后多出一个「转 LaTeX」按钮：点击后把该卡片对应的**原始内容**（划词原文 /
+OCR 文本 / 可选的框选截图）发给模型，返回「简体中文译文 + LaTeX 公式」的混排 Markdown
+（行内 `$...$`、独立成行 `$$...$$`），在卡片底部的 LaTeX 抽屉里以等宽字体显示源码并提供
+「复制 LaTeX」按钮。v1 只显示源码，不引入任何渲染依赖。
+
+设置页新增「发送截图给视觉模型」开关，**默认关闭**。关闭时只发文字；开启后点击「转 LaTeX」
+时把当次框选截图以 base64 发给当前配置的翻译服务（该模型需支持图像输入）。
+
+**结构改动**
+
+- **不给 `TranslationMode` 加第三个值。** 仓库里有 4 处 `mode == Word ? ... : ...` 三元
+  （system prompt 选择、`response_format` 开关、流式/非流式路由、卡片标题），新增枚举值会让
+  它们**全部静默走段落分支**且编译器抓不到。改为独立方法
+  `ITranslationService.ConvertToLatexAsync`，同时把这 4 处三元改成显式 `switch` +
+  `ArgumentOutOfRangeException`。
+- 新增 Core 纯逻辑：`CodeFence`（从 `WordResponseParser` 提取，两条路径共用）、
+  `LatexConversionRequest`、`LatexSourcePolicy`（源选择与 2 MB 视觉预算）、
+  `LatexResponsePolicy`（去围栏 + 归一）。
+- `ChatCompletionRequestFactory.CreateLatexJson` 构造多模态请求体。**不复用 `CreateJson`**：
+  后者第 16 行的 `ThrowIfNullOrWhiteSpace(text)` 会让「只有截图、没有文字」的公式卡片必然抛异常。
+- `OcrFailureKind` 追加 `CaptureTooSmall`。此前 `ScreenCaptureService` 把「框选太小」也塞进
+  `NoEnglishText`，而本次要让 `NoEnglishText` 在视觉模式下改开 LaTeX 卡片——不先消歧义的话，
+  用户框 3 个像素也会弹出一张空载荷的卡片。
+- 卡片新增 `LatexRow`（索引 5）+ `LatexShelf` 抽屉 + `LatexButton`，底部按钮栏 `Grid.Row`
+  由 5 改 6。**行必须插在生词本行之后**：`VocabularySplitter` 是
+  `ResizeBehavior="PreviousAndNext"`，插在译文行与生词本行之间会让分隔条改成调整
+  「译文 ↔ LaTeX」的比例，且构建期不报错。
+- 截图生命周期：`OcrCaptureController` 在 `using var image` 作用域**内**复制
+  （`OcrImage.Dispose()` 清零的正是 `PngBytes` 指向的同一块数组，事后再读只会静默拿到一片
+  `0x00`——base64 出来还是个合法 PNG），经控制器转交给**卡片**；卡片是最终所有者，只在
+  `Closed` 时清零。控制器另用独立的 `_latexVersion` / `_latexCancellation`，绝不复用翻译
+  请求的取消源（否则一次转换会作废正在流式的翻译）。
+- `EnableResizingAfterLayout` 的守卫由 `CopyButton.Visibility` 改为 `_isCompletedState`：
+  前者只是后者的巧合代理，换成没有译文可复制的卡片就会静默失配。
+- 隐私承诺共 **5 处**（`docs/ocr.md` 两条、`TranslationCardWindow.xaml.cs:113`、
+  `MainWindow.xaml` 隐私横幅、`README.md`）本轮全部改写为条件式表述，不留旧文案。
+
+**构建与测试**
+
+- Release 构建 0 警告、0 错误。
+- 测试结果：Core 117 项（新增 28）、Infrastructure 112 项（新增 15），
+  共 **229/229 通过**（1.3.5 为 186/186）。
+- 新增覆盖里价值最高的两条：`LatexConversion_WithImage_SendsDataUrlOverTheWire` 用本机真实
+  TCP 假服务断言**多模态请求体真的上了线**；`LatexConversion_TextOnly_SendsNoImagePart`
+  断言不带截图时请求体里**不含任何图像字段**——这是隐私默认值的自动化闸门。
+  另有 base64 往返逐字节相等的断言，防「读到被清零的全零数组」回归。
+- 启动冒烟：直接运行 Release 产物并启用诊断，写出 `listener_started`，组合根（含两个控制器
+  的新构造参数）构造正常，进程存活且响应，工作集约 223 MiB。
+
+**本轮未人工验证**
+
+- **视觉模型的真实输出质量完全未验证。** 能否正确产出 `$...$`/`$$...$$`、能否处理矩阵与
+  分段函数、是否仍会外包一层 ```` ```latex ````、非视觉模型返回的是 400 还是 200+散文——
+  全部只有本机假 HTTP 服务作证（自动化测试不得访问真实服务）。**这一条是本轮最大的未知。**
+- **2 MB 视觉预算建立在一条未验证的假设上**：`HttpClient.Timeout = 30s` 是否覆盖请求体上传
+  （`roadmap.md` §3.4 已列为债务）。若实际不覆盖，预算可以放宽。
+- **`Windows.Media.Ocr` 分支不可达**（既有债务，`roadmap.md` §9）：EXE 安装器无 MSIX 包身份，
+  本次新增的 `NoEnglishText` → LaTeX 卡片分支在这条路径上永远走不到，只有 Tesseract 路径可实测。
+- **App 项目零自动化测试是既有状况**。本轮用一次性脚手架补做了一次卡片构造冒烟
+  （临时工程放在 gitignore 的 `artifacts/cardsmoke`，**不属于测试套件、不随仓库交付**）：
+  卡片真正的构造入口是按需创建，启动路径根本不会构造它，因此新 XAML 里的 `StaticResource`
+  从没被解析过——这是本轮最可能「构建绿、一开卡片就崩」的盲区。实测结论：
+  - 卡片构造成功，`SelectableLatexText` 的 `BasedOn` 与 `LatexShelf` 的样式引用全部解析；
+  - `ResetAutomaticSize` 后 LaTeX 源确实被清空（新一次翻译不会带出上一张卡的源）；
+  - 按钮可见性符合预期：LaTeX-only 卡片与段落卡片为 `Visible`，错误卡片为 `Collapsed`；
+  - `Close()` 无异常（`ClearLatexSource` 的执行路径）。
+  **仍未覆盖**：抽屉的实际外观与排版、多卡并存的源归属、`OnCardClosed` 的取消时序、
+  截图是否真的被清零（托管数组清零无法观测）、`EnableResizingAfterLayout` 的 dispatcher 回调
+  （脚手架没有消息循环）。这些**只有静态核对**。
+- **`ScreenCaptureService` 零测试**：`CaptureTooSmall` 的消歧义没有自动化覆盖，只能靠人工回归
+  （框选 3 像素仍应提示「框选范围太小。」）。
+- **未做 2× 上采样**，因此不做任何「上采样能提升质量」的断言。
+- **划词-OCR 回退路径未接入截图**（`TryCaptureSelectionByOcrAsync` 的 `using var image` 本可
+  同样复制一份）。本轮只覆盖了 F8 框选路径，因此「转 LaTeX 时能否用截图」在两条 OCR 路径上
+  不一致——这是**已实现范围之外的缺口**，不是 bug。
+- **`_latexSourceText` 无法清零**：它是 `string`，与既有 `_copyText` 同级的已知局限，不要当成
+  「已全部清零」。
+- 真实在线响应未验证（与前几版相同）。

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LightTranslate.Core.Text;
 using LightTranslate.Core.Translation;
 
 namespace LightTranslate.Infrastructure.Translation;
@@ -17,7 +18,7 @@ public static class WordResponseParser
 
         try
         {
-            using var document = JsonDocument.Parse(StripCodeFence(content));
+            using var document = JsonDocument.Parse(CodeFence.Strip(content));
             var root = document.RootElement;
             var word = GetRequiredString(root, "word");
             var phonetic = GetRequiredString(root, "phonetic");
@@ -90,18 +91,4 @@ public static class WordResponseParser
         return value.GetString()!.Trim();
     }
 
-    private static string StripCodeFence(string content)
-    {
-        var trimmed = content.Trim();
-        if (!trimmed.StartsWith("```", StringComparison.Ordinal))
-        {
-            return trimmed;
-        }
-
-        var firstNewLine = trimmed.IndexOf('\n');
-        var lastFence = trimmed.LastIndexOf("```", StringComparison.Ordinal);
-        return firstNewLine >= 0 && lastFence > firstNewLine
-            ? trimmed[(firstNewLine + 1)..lastFence].Trim()
-            : trimmed;
-    }
 }

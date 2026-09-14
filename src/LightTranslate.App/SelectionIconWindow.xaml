@@ -13,17 +13,17 @@
         Topmost="True"
         SizeToContent="Manual"
         UseLayoutRounding="True">
-    <Button Width="32"
-            Height="32"
-            MinHeight="0"
-            Padding="0"
+    <Button Padding="0"
             Style="{StaticResource IconButton}"
             Click="TranslateButton_OnClick"
             ToolTip="翻译选中内容">
-        <Image Width="30"
-               Height="30"
-               Source="Assets/LightTranslate.png"
-               Stretch="Uniform">
+        <!--  Fixed DIP sizes would keep rendering at the old scale after a
+              per-monitor DPI change and get clipped by the resized HWND; a
+              fill layout always matches whatever physical size the window
+              ends up with. The margin keeps the original 1px inset.  -->
+        <Image Margin="1"
+               Stretch="Uniform"
+               Source="Assets/LightTranslate.png">
             <Image.Effect>
                 <DropShadowEffect BlurRadius="10"
                                   Direction="270"

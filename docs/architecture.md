@@ -39,6 +39,10 @@ LightTranslate.App -> LightTranslate.Infrastructure -> LightTranslate.Core
 - `TranslationCardWindow` 只呈现当前请求，支持流式段落、结构化单词释义、复制、取消、重试、
   边缘避让、翻译完成后的四边与四角缩放，以及默认折叠的生词本抽屉。抽屉展开时译文区
   与生词区使用带最小高度约束的星型分栏，可拖动中间分隔条调整比例；折叠按基准高度恢复。
+  翻译完成后的卡片还能**钉住**：钉住的卡片不再被点击别处、切换前台应用或暂停划词收起，
+  后续翻译改为另开一张新卡，从而支持多张结果并排对照。卡片实例由
+  `SelectionTranslationController` 按需创建并管理（一张活动卡 + 至多 5 张钉住卡），
+  因为 `TranslationCardWindow` 关闭后无法再 `Show()`，所有异步回写都以 `IsClosed` 兜底。
 
 ## 阶段 4 OCR 结构
 
@@ -49,3 +53,26 @@ LightTranslate.App -> LightTranslate.Infrastructure -> LightTranslate.Core
   Tesseract 5 英文引擎。
 - `OcrCaptureController` 负责选择、捕获、识别和取消，并把清洗后的文本交回既有
   `SelectionTranslationController`，复用长度限制、翻译请求、卡片和错误处理。
+
+## 公式转 LaTeX 结构
+
+未引入任何新依赖（无公式渲染库、无新 NuGet 包），依赖方向不变。
+
+- `Core/Text/CodeFence`：把模型输出最外层的 ```` ``` ```` 围栏剥掉。原先私有在
+  `WordResponseParser` 里，本次提取出来供单词与 LaTeX 两条路径共用。
+- `Core/Translation/LatexConversionRequest`：文字 + 可选 PNG 的请求契约。
+- `Core/Translation/LatexSourcePolicy`：纯函数，决定按钮是否可用、发文字还是发截图、
+  以及是否因超过 2 MB 预算而降级（`MaximumVisionImageBytes`）。
+- `Core/Translation/LatexResponsePolicy`：响应归一（去围栏、`\r\n` 归一）与可用性判定。
+- `Infrastructure/Translation/ChatCompletionRequestFactory.CreateLatexJson`：构造多模态
+  请求体；base64 在第一个 `await` 之前同步编码完成。
+- `Infrastructure/Translation/OpenAiCompatibleTranslationService.ConvertToLatexAsync`：
+  非流式、无 `response_format`，复用既有的 `SendBodyAsync` / `EnsureSuccessAsync` /
+  `ParseCompletion` 与错误分类。
+- `TranslationCardWindow` 新增 LaTeX 抽屉：等宽只读 `TextBox`（可选中、Ctrl+C）+
+  “复制 LaTeX”按钮。抽屉独占第 5 行——**不能插在译文行与生词本行之间**，否则
+  `ResizeBehavior="PreviousAndNext"` 的分隔条会改成调整“译文 ↔ LaTeX”的比例。
+- 截图的生命周期：`OcrCaptureController` 在 `using var image` 作用域内复制（`OcrImage.Dispose`
+  会清零 `PngBytes` 指向的同一块数组），经 `SelectionTranslationController` 转交给**卡片**；
+  卡片是最终所有者，只在 `Closed` 时清零。关闭是卡片移出集合的唯一入口，因此覆盖全部关闭路径。
+  控制器另用独立的 `_latexVersion` / `_latexCancellation`，绝不复用翻译请求的取消源。

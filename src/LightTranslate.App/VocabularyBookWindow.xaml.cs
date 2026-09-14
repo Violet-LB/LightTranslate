@@ -1,6 +1,8 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using LightTranslate.Core.Vocabulary;
+using LightTranslate.Infrastructure.Storage;
 using LightTranslate.Infrastructure.Vocabulary;
 
 namespace LightTranslate.App;
@@ -18,10 +20,30 @@ public partial class VocabularyBookWindow : Window
             throw new ArgumentNullException(nameof(vocabularyBook));
         InitializeComponent();
         SearchBox.Text = string.Empty;
+        ShowRecoveryNotice();
         _vocabularyBook.Changed += OnVocabularyBookChanged;
         Closed += (_, _) =>
             _vocabularyBook.Changed -= OnVocabularyBookChanged;
         RefreshList();
+    }
+
+    // An empty list after a failed read looks exactly like a deleted
+    // vocabulary. Say what happened and where the original went, rather than
+    // letting the user believe their entries are gone.
+    private void ShowRecoveryNotice()
+    {
+        if (_vocabularyBook.LoadStatus == StorageLoadStatus.Missing ||
+            _vocabularyBook.LoadStatus == StorageLoadStatus.Loaded)
+        {
+            return;
+        }
+
+        RecoveryBannerText.Text =
+            _vocabularyBook.LoadStatus == StorageLoadStatus.Unreadable
+                ? "生词本文件当前无法读取（可能正被其他程序占用）。"
+                  + "为避免覆盖原有数据，本次运行不会保存任何改动。"
+                : $"生词本文件无法解析，原内容已备份到：{_vocabularyBook.LastBackupPath}";
+        RecoveryBanner.Visibility = Visibility.Visible;
     }
 
     private void OnVocabularyBookChanged(
@@ -133,7 +155,9 @@ public partial class VocabularyBookWindow : Window
         {
             EditorStatusText.Foreground =
                 (System.Windows.Media.Brush)FindResource("DangerBrush");
-            EditorStatusText.Text = exception.Message;
+            EditorStatusText.Text = DescribeStorageFailure(
+                exception,
+                "保存失败，请重试。");
         }
         finally
         {
@@ -171,12 +195,33 @@ public partial class VocabularyBookWindow : Window
         {
             System.Windows.MessageBox.Show(
                 this,
-                exception.Message,
+                DescribeStorageFailure(
+                    exception,
+                    "删除失败，请重试。"),
                 "删除失败",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
     }
+
+    // The raw framework message is English and carries the absolute path, so
+    // it must never reach the status text. Keep the mapping here in step with
+    // the one the translation card uses for the same failure.
+    private static string DescribeStorageFailure(
+        Exception exception,
+        string fallback) =>
+        exception switch
+        {
+            // 拒绝写入时仓储已给出说明原因的中文文案，直接用。
+            StorageWriteRefusedException refused => refused.Message,
+            IOException or UnauthorizedAccessException =>
+                "无法写入生词本文件，请检查磁盘空间或文件是否被占用。",
+            // 领域校验消息本身就是给用户看的中文（重名、超长等）。压成兜底
+            // 文案会让用户既不知道原因，也无法改成能通过的值。
+            InvalidOperationException or ArgumentException =>
+                exception.Message,
+            _ => fallback
+        };
 
     private void SearchBox_OnTextChanged(
         object sender,

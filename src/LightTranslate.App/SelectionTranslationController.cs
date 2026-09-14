@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using LightTranslate.Core.Geometry;
 using LightTranslate.Core.Ocr;
 using LightTranslate.Core.Selection;
@@ -6,6 +7,7 @@ using LightTranslate.Core.Translation;
 using LightTranslate.Core.Vocabulary;
 using LightTranslate.Infrastructure.Input;
 using LightTranslate.Infrastructure.Selection;
+using LightTranslate.Infrastructure.Storage;
 using LightTranslate.Infrastructure.Translation;
 using LightTranslate.Infrastructure.Vocabulary;
 
@@ -15,6 +17,8 @@ internal sealed class SelectionTranslationController : IDisposable
 {
     private const long MaximumQueuedInputAgeMilliseconds = 1500;
 
+    private const int MaximumPinnedCards = 5;
+
     private readonly LowLevelMouseHook _mouseHook = new();
     private readonly LowLevelEscapeHook _escapeHook = new();
     private readonly ForegroundWindowWatcher _foregroundWatcher = new();
@@ -23,21 +27,47 @@ internal sealed class SelectionTranslationController : IDisposable
     private readonly IOcrService _ocrService;
     private readonly ScreenCaptureService _screenCapture = new();
     private readonly SelectionIconWindow _selectionIcon = new();
-    private readonly TranslationCardWindow _translationCard;
     private readonly ITranslationService _translationService;
     private readonly Func<TranslationServiceOptions> _optionsProvider;
+
+    // 读时取值，不在设置保存时推送：_snapshot 每次保存都整体替换，
+    // 这样从根上不会出现「忘了推送导致开关失效」。
+    private readonly Func<bool> _sendScreenshot;
     private readonly VocabularyBookService _vocabularyBook;
     private readonly Action _openVocabularyBook;
+    private readonly Action _openSettings;
     private readonly SelectionGestureTracker _gestureTracker = new(
         System.Windows.Forms.SystemInformation.DoubleClickTime,
         System.Windows.Forms.SystemInformation.DoubleClickSize.Width,
         System.Windows.Forms.SystemInformation.DoubleClickSize.Height);
 
+    // 卡片集合：一张可复用的活动卡 + 至多 MaximumPinnedCards 张钉住卡。
+    // 不变式一：活动卡永不处于钉住态（卡片被钉住时立刻置空 _activeCard），
+    // 这条同时保证钉住卡不会被 ResetAutomaticSize 清掉用户拖到的位置。
+    private readonly List<TranslationCardWindow> _cards = new();
+
+    // 不变式二：钉住先后序只认这个列表——驱逐取 [0]、Esc 取 [^1]。
+    // 不能改用 _cards 的创建序：用户「钉 A → 钉 B → 取消钉住 A → 再钉 A」
+    // 之后，_cards 里最后一个 IsPinned 是 B，而最近钉住的其实是 A。
+    private readonly List<TranslationCardWindow> _pinnedOrder = new();
+
+    // 不变式三：Closed 事件是卡片移出 _cards 的唯一入口（OnCardClosed），
+    // 杜绝「已关闭窗口仍被 Hide/Show」。
+    private TranslationCardWindow? _activeCard;
     private CancellationTokenSource? _operationCancellation;
     private SelectionReadResult? _currentSelection;
     private ScreenPoint _currentAnchor;
     private string? _lastSelectionFingerprint;
     private long _operationVersion;
+
+    // 截图在交给卡片之前的短暂中转站；每次转移都置空，绝不留下第二个引用。
+    private byte[]? _currentScreenshot;
+
+    // LaTeX 转写有自己的版本号与取消源：它绝不能复用 _operationCancellation，
+    // 否则一次转换就会作废正在流式的翻译请求。
+    private CancellationTokenSource? _latexCancellation;
+    private TranslationCardWindow? _latexCard;
+    private long _latexVersion;
     private SelectionAppPolicy _appPolicy = new([]);
     private bool _isEnabled;
     private bool _isStarted;
@@ -48,14 +78,19 @@ internal sealed class SelectionTranslationController : IDisposable
         Func<TranslationServiceOptions> optionsProvider,
         IOcrService ocrService,
         VocabularyBookService vocabularyBook,
-        Action openVocabularyBook)
+        Action openVocabularyBook,
+        Action openSettings,
+        Func<bool> sendScreenshot)
     {
         _translationService = translationService;
         _optionsProvider = optionsProvider;
+        _sendScreenshot = sendScreenshot;
         _ocrService = ocrService;
         _vocabularyBook = vocabularyBook;
         _openVocabularyBook = openVocabularyBook;
-        _translationCard = new TranslationCardWindow();
+        _openSettings = openSettings;
+        // 卡片改为按需创建（见 CreateCard）：正常划词仍复用同一张活动卡，
+        // 只有上一次的卡片被用户钉住时才另开一张。
         _selectionCapture = new SelectionCaptureService(
             _windows,
             new UiAutomationSelectionReader(),
@@ -73,15 +108,56 @@ internal sealed class SelectionTranslationController : IDisposable
         _escapeHook.EscapePressed += OnEscapePressed;
         _foregroundWatcher.ForegroundChanged += OnForegroundChanged;
         _selectionIcon.TranslationRequested += OnTranslationRequested;
-        _translationCard.CloseRequested += OnCardCloseRequested;
-        _translationCard.CancelRequested += OnCardCancelRequested;
-        _translationCard.RetryRequested += OnCardRetryRequested;
-        _translationCard.VocabularyAddRequested +=
-            OnVocabularyAddRequested;
-        _translationCard.VocabularyBookRequested +=
-            OnVocabularyBookRequested;
         _vocabularyBook.Changed += OnVocabularyBookChanged;
-        RefreshVocabularyCard();
+    }
+
+    private TranslationCardWindow CreateCard()
+    {
+        var card = new TranslationCardWindow();
+        card.CloseRequested += OnCardCloseRequested;
+        card.CancelRequested += OnCardCancelRequested;
+        card.RetryRequested += OnCardRetryRequested;
+        card.PinChanged += OnCardPinChanged;
+        card.VocabularyAddRequested += OnVocabularyAddRequested;
+        card.VocabularyBookRequested += OnVocabularyBookRequested;
+        card.SettingsRequested += OnCardSettingsRequested;
+        card.LatexRequested += OnCardLatexRequested;
+        card.Closed += OnCardClosed;
+
+        // 新卡必须自己播种一次生词本，否则它的抽屉是空的。
+        card.SetVocabularyEntries(_vocabularyBook.Entries);
+        _cards.Add(card);
+        return card;
+    }
+
+    private TranslationCardWindow EnsureActiveCard() =>
+        _activeCard ??= _cards.LastOrDefault(card => !card.IsPinned)
+            ?? CreateCard();
+
+    private void OnCardClosed(object? sender, EventArgs e)
+    {
+        if (sender is not TranslationCardWindow card)
+        {
+            return;
+        }
+
+        _cards.Remove(card);
+        _pinnedOrder.Remove(card);
+        if (ReferenceEquals(_activeCard, card))
+        {
+            _activeCard = null;
+        }
+
+        // LaTeX 请求的取消挂在这里而不是 CloseCard：CloseCard 只在活动卡上作废
+        // 翻译请求，钉住卡上的转换会被漏掉。卡片自己负责清零截图。
+        if (ReferenceEquals(_latexCard, card))
+        {
+            _latexVersion++;
+            _latexCancellation?.Cancel();
+            _latexCancellation?.Dispose();
+            _latexCancellation = null;
+            _latexCard = null;
+        }
     }
 
     internal event EventHandler? Dismissed;
@@ -132,26 +208,60 @@ internal sealed class SelectionTranslationController : IDisposable
     internal void EndOcrSelection() =>
         _isOcrCaptureActive = false;
 
-    internal void ShowOcrLoading(ScreenPoint anchor)
+    internal void ShowOcrLoading(
+        ScreenPoint anchor,
+        bool screenshotWillBeSent)
     {
         _currentAnchor = anchor;
-        _translationCard.ShowOcrLoadingNear(anchor);
+        EnsureActiveCard().ShowOcrLoadingNear(
+            anchor,
+            screenshotWillBeSent);
     }
 
     internal void ShowOcrError(ScreenPoint anchor, string message)
     {
         _currentAnchor = anchor;
-        _translationCard.ShowOcrLoadingNear(anchor);
-        _translationCard.ShowError(message, canRetry: false);
+        var card = EnsureActiveCard();
+        card.ShowOcrLoadingNear(
+            anchor,
+            screenshotWillBeSent: false);
+        card.ShowError(message, canRetry: false);
     }
 
-    internal void TranslateOcrText(string text, ScreenPoint anchor)
+    // 视觉模式下 OCR 一个英文字母都没认出来，等于「这块区域大概率是公式」，
+    // 那不是失败：开一张只有「转 LaTeX」的卡片。png 的所有权在此移交。
+    internal void ShowOcrLatexOnly(
+        ScreenPoint anchor,
+        byte[] png)
+    {
+        ArgumentNullException.ThrowIfNull(png);
+        _currentAnchor = anchor;
+        var card = EnsureActiveCard();
+        // 顺序不能反：ShowOcrLoadingNear 内部的 ResetAutomaticSize 会清空
+        // LaTeX 源，所以源必须在它之后再设，且在 ShowLatexReady 之前
+        // （那一句要按 HasLatexSource 决定按钮可见性）。
+        card.ShowOcrLoadingNear(
+            anchor,
+            screenshotWillBeSent: true);
+        card.SetLatexSource(string.Empty, png);
+        card.ShowLatexReady("已框选公式区域，点击「转 LaTeX」获取源码。");
+        TechnicalDiagnostics.Write(
+            "ocr_latex_only",
+            new { byteLength = png.Length });
+    }
+
+    internal void TranslateOcrText(
+        string text,
+        ScreenPoint anchor,
+        byte[]? screenshot)
     {
         _currentSelection = SelectionReadResult.Success(
             text,
             bounds: null,
             SelectionCaptureMethod.Ocr);
         _currentAnchor = anchor;
+        DiscardCurrentScreenshot();
+        _currentScreenshot = screenshot;
         StartTranslation();
     }
 
@@ -159,8 +269,19 @@ internal sealed class SelectionTranslationController : IDisposable
     {
         _vocabularyBook.Changed -= OnVocabularyBookChanged;
         CancelAndHideTransientWindows();
+        DiscardCurrentScreenshot();
         _selectionIcon.Close();
-        _translationCard.Close();
+
+        // 钉住卡不在 Dismiss 的范围内（那正是「钉住」的含义），退出时单独收干净。
+        // Closed 事件会把卡片移出 _cards，所以先快照再遍历。
+        foreach (var card in _cards.ToArray())
+        {
+            card.Close();
+        }
+
+        _cards.Clear();
+        _pinnedOrder.Clear();
+        _activeCard = null;
         _foregroundWatcher.Dispose();
         _escapeHook.Dispose();
         _mouseHook.Dispose();
@@ -296,6 +417,16 @@ internal sealed class SelectionTranslationController : IDisposable
                     pressPoint,
                     releasePoint,
                     cancellationToken);
+
+                // Screenshot plus local OCR can take hundreds of milliseconds,
+                // so the staleness check the first await already performs has
+                // to run again here. Without it a capture the user cancelled
+                // still overwrites the current selection and pops the icon
+                // back up at the old anchor.
+                if (version != _operationVersion || !_isEnabled)
+                {
+                    return;
+                }
             }
 
             if (!result.IsSuccess)
@@ -339,7 +470,8 @@ internal sealed class SelectionTranslationController : IDisposable
             _currentSelection = result with { Text = evaluation.Text };
             _currentAnchor = releasePoint;
 
-            _translationCard.Hide();
+            // 新选区意味着上一张卡片该让位了；钉住的那几张不动。
+            DismissTransientCards();
             _selectionIcon.ShowNear(_currentAnchor);
             TechnicalDiagnostics.Write(
                 "selection_captured",
@@ -443,6 +575,19 @@ internal sealed class SelectionTranslationController : IDisposable
     private void OnTranslationRequested(object? sender, EventArgs e) =>
         StartTranslation();
 
+    private void OnCardRetryRequested(object? sender, EventArgs e)
+    {
+        if (sender is not TranslationCardWindow card ||
+            card.IsPinned)
+        {
+            return;
+        }
+
+        // 重试的那张卡就是本次请求的输出目标。
+        _activeCard = card;
+        StartTranslation();
+    }
+
     private async void StartTranslation()
     {
         if (_currentSelection is null)
@@ -454,25 +599,41 @@ internal sealed class SelectionTranslationController : IDisposable
         var evaluation = SelectionTextPolicy.Evaluate(
             _currentSelection.Text);
         var mode = TranslationModeDetector.Detect(evaluation.Text);
-        _translationCard.ShowLoadingNear(_currentAnchor, mode);
+
+        // 请求的归属必须钉死在一张卡上：后续所有回写都用这个局部变量，
+        // 不再读 _activeCard（它会在钉住、切卡之后改变）。
+        var card = EnsureActiveCard();
+
+        // 先作废上一个请求，再重置卡片。反过来的话，旧请求的流式回调要等到
+        // 新卡已被重置成「正在翻译」之后才失效，会把上一段文字写进新卡。
+        var (version, cancellationToken) = BeginOperation();
+        card.ShowLoadingNear(_currentAnchor, mode);
+
+        // 必须排在 ShowLoadingNear 之后：它内部的 ResetAutomaticSize 会清空
+        // LaTeX 源。源是本次捕获的原文，不是卡片上的译文。
+        // 单词模式下没有公式可言，只把文字留空。
+        card.SetLatexSource(
+            mode == TranslationMode.Paragraph
+                ? evaluation.Text
+                : string.Empty,
+            TakeCurrentScreenshot());
 
         if (evaluation.ExceedsTranslationLimit)
         {
-            _translationCard.ShowError(
+            card.ShowError(
                 "选取内容过长，请缩小范围",
                 canRetry: false);
             return;
         }
 
-        var (version, cancellationToken) = BeginOperation();
         var progress = new Progress<string>(partialText =>
         {
-            if (version == _operationVersion)
+            if (version == _operationVersion && !card.IsClosed)
             {
-                _translationCard.ShowStreaming(partialText);
+                card.ShowStreaming(partialText);
             }
         });
-        _ = ShowSlowStatusAsync(version, cancellationToken);
+        _ = ShowSlowStatusAsync(card, version, cancellationToken);
 
         try
         {
@@ -485,7 +646,7 @@ internal sealed class SelectionTranslationController : IDisposable
                 _optionsProvider(),
                 progress,
                 cancellationToken);
-            if (version != _operationVersion)
+            if (version != _operationVersion || card.IsClosed)
             {
                 return;
             }
@@ -495,7 +656,7 @@ internal sealed class SelectionTranslationController : IDisposable
                 var draft = VocabularyEntryDraft.FromWord(
                     evaluation.Text,
                     result.Word);
-                _translationCard.ShowWord(
+                card.ShowWord(
                     result.Word,
                     draft,
                     _vocabularyBook.ContainsTerm(draft.Term));
@@ -505,7 +666,7 @@ internal sealed class SelectionTranslationController : IDisposable
                 var draft = VocabularyEntryDraft.TryFromPhrase(
                     evaluation.Text,
                     result.Text);
-                _translationCard.ShowParagraph(
+                card.ShowParagraph(
                     result.Text,
                     draft,
                     draft is not null &&
@@ -518,18 +679,19 @@ internal sealed class SelectionTranslationController : IDisposable
         }
         catch (OperationCanceledException)
         {
-            if (version == _operationVersion)
+            if (version == _operationVersion && !card.IsClosed)
             {
-                _translationCard.Hide();
+                card.Hide();
             }
         }
         catch (TranslationException exception)
         {
-            if (version == _operationVersion)
+            if (version == _operationVersion && !card.IsClosed)
             {
-                _translationCard.ShowError(
+                card.ShowError(
                     exception.UserMessage,
-                    canRetry: true);
+                    canRetry: CanRetry(exception.Kind),
+                    canOpenSettings: !CanRetry(exception.Kind));
             }
 
             TechnicalDiagnostics.Write(
@@ -538,9 +700,9 @@ internal sealed class SelectionTranslationController : IDisposable
         }
         catch (Exception)
         {
-            if (version == _operationVersion)
+            if (version == _operationVersion && !card.IsClosed)
             {
-                _translationCard.ShowError(
+                card.ShowError(
                     "翻译失败，请重试。",
                     canRetry: true);
             }
@@ -551,16 +713,24 @@ internal sealed class SelectionTranslationController : IDisposable
         }
     }
 
+    // Configuration faults fail identically on every retry, so offering the
+    // retry action would only trap the user on a path that cannot succeed.
+    private static bool CanRetry(TranslationFailureKind kind) =>
+        kind is not (TranslationFailureKind.NotConfigured
+            or TranslationFailureKind.InvalidConfiguration
+            or TranslationFailureKind.Unauthorized);
+
     private async Task ShowSlowStatusAsync(
+        TranslationCardWindow card,
         long version,
         CancellationToken cancellationToken)
     {
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
-            if (version == _operationVersion)
+            if (version == _operationVersion && !card.IsClosed)
             {
-                _translationCard.ShowStillTranslating();
+                card.ShowStillTranslating();
             }
         }
         catch (OperationCanceledException)
@@ -570,7 +740,7 @@ internal sealed class SelectionTranslationController : IDisposable
 
     private void OnEscapePressed(object? sender, EventArgs e) =>
         System.Windows.Application.Current.Dispatcher.BeginInvoke(
-            CancelAndHideTransientWindows);
+            DismissOnEscape);
 
     private void OnForegroundChanged(object? sender, nint window) =>
         System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
@@ -589,30 +759,60 @@ internal sealed class SelectionTranslationController : IDisposable
             }
         });
 
-    private void OnCardCloseRequested(object? sender, EventArgs e) =>
-        CancelAndHideTransientWindows();
+    private void OnCardCloseRequested(object? sender, EventArgs e)
+    {
+        if (sender is TranslationCardWindow card)
+        {
+            CloseCard(card);
+        }
+    }
 
+    // 「取消」只出现在进行中的卡片上，语义是「这次不要了」，行为与旧版一致。
+    // 「关闭」（× 按钮）才是「这张卡片不要了」，见 CloseCard。
     private void OnCardCancelRequested(object? sender, EventArgs e) =>
         CancelAndHideTransientWindows();
-
-    private void OnCardRetryRequested(object? sender, EventArgs e) =>
-        StartTranslation();
 
     private async void OnVocabularyAddRequested(
         object? sender,
         VocabularyAddRequestedEventArgs e)
     {
-        _translationCard.ShowVocabularySaving(e.Draft);
+        // 用 sender 定位卡片：钉住的那张卡也要能保存生词。
+        if (sender is not TranslationCardWindow card)
+        {
+            return;
+        }
+
+        card.ShowVocabularySaving(e.Draft);
         try
         {
             await _vocabularyBook.AddOrUpdateAsync(e.Draft);
-            _translationCard.ShowVocabularySaved(e.Draft);
+            if (!card.IsClosed)
+            {
+                card.ShowVocabularySaved(e.Draft);
+            }
+        }
+        catch (StorageWriteRefusedException refused)
+        {
+            // 拒绝写入是终态，提示「请重试」只会让用户反复点一个必然失败的按钮。
+            ShowVocabularySaveError(card, e.Draft, refused.Message);
         }
         catch (Exception)
         {
-            _translationCard.ShowVocabularySaveError(
+            ShowVocabularySaveError(
+                card,
                 e.Draft,
                 "生词保存失败，请重试");
+        }
+    }
+
+    private static void ShowVocabularySaveError(
+        TranslationCardWindow card,
+        VocabularyEntryDraft draft,
+        string message)
+    {
+        if (!card.IsClosed)
+        {
+            card.ShowVocabularySaveError(draft, message);
         }
     }
 
@@ -621,15 +821,239 @@ internal sealed class SelectionTranslationController : IDisposable
         EventArgs e) =>
         _openVocabularyBook();
 
+    private void OnCardSettingsRequested(
+        object? sender,
+        EventArgs e) =>
+        _openSettings();
+
     private void OnVocabularyBookChanged(
         object? sender,
         EventArgs e) =>
         System.Windows.Application.Current.Dispatcher.BeginInvoke(
             RefreshVocabularyCard);
 
-    private void RefreshVocabularyCard() =>
-        _translationCard.SetVocabularyEntries(
-            _vocabularyBook.Entries);
+    // 必须广播给每一张卡片：漏掉的话，另一张卡上的同词条按钮会一直停在
+    // 「加入生词本」，用户重复点击才发现已经存过了。
+    private void RefreshVocabularyCard()
+    {
+        foreach (var card in _cards.ToArray())
+        {
+            card.SetVocabularyEntries(_vocabularyBook.Entries);
+        }
+    }
+
+    private void OnCardPinChanged(object? sender, EventArgs e)
+    {
+        if (sender is not TranslationCardWindow card)
+        {
+            return;
+        }
+
+        if (!card.IsPinned)
+        {
+            // 取消钉住只解除保护：卡片留在屏幕上，下一次收起时机再关掉它。
+            _pinnedOrder.Remove(card);
+            TechnicalDiagnostics.Write(
+                "card_unpinned",
+                new { pinnedCount = _pinnedOrder.Count });
+            return;
+        }
+
+        if (ReferenceEquals(_activeCard, card))
+        {
+            _activeCard = null;
+        }
+
+        _pinnedOrder.Remove(card);
+        _pinnedOrder.Add(card);
+
+        while (CardPinPolicy.SelectEvictionIndex(
+                   _pinnedOrder.Count,
+                   MaximumPinnedCards) is { } evictionIndex)
+        {
+            var evicted = _pinnedOrder[evictionIndex];
+            _pinnedOrder.RemoveAt(evictionIndex);
+            TechnicalDiagnostics.Write(
+                "card_evicted",
+                new { pinnedCount = _pinnedOrder.Count });
+            CloseCard(evicted);
+        }
+
+        TechnicalDiagnostics.Write(
+            "card_pinned",
+            new { pinnedCount = _pinnedOrder.Count });
+    }
+
+    private void CloseCard(TranslationCardWindow card)
+    {
+        if (card.IsClosed)
+        {
+            return;
+        }
+
+        // 关掉正在接收输出的卡片之前必须先作废请求，否则迟到的流式回写会打到
+        // 已关闭的窗口上——WPF 对已关闭窗口的 Show() 会抛 InvalidOperationException。
+        if (ReferenceEquals(_activeCard, card))
+        {
+            CancelInFlight();
+            _activeCard = null;
+        }
+
+        TechnicalDiagnostics.Write(
+            "card_dismissed",
+            new { pinned = card.IsPinned });
+        card.Close();
+    }
+
+    private void CancelInFlight()
+    {
+        _operationVersion++;
+        _operationCancellation?.Cancel();
+        _operationCancellation?.Dispose();
+        _operationCancellation = null;
+    }
+
+    private void CancelLatexInFlight()
+    {
+        _latexVersion++;
+        _latexCancellation?.Cancel();
+        _latexCancellation?.Dispose();
+        _latexCancellation = null;
+        _latexCard = null;
+    }
+
+    // 取出即置空：截图的引用同一时刻只允许存在一个。
+    private byte[]? TakeCurrentScreenshot()
+    {
+        var screenshot = _currentScreenshot;
+        _currentScreenshot = null;
+        return screenshot;
+    }
+
+    private void DiscardCurrentScreenshot()
+    {
+        if (_currentScreenshot is null)
+        {
+            return;
+        }
+
+        CryptographicOperations.ZeroMemory(_currentScreenshot);
+        _currentScreenshot = null;
+    }
+
+    private async void OnCardLatexRequested(
+        object? sender,
+        LatexRequestedEventArgs e)
+    {
+        if (sender is not TranslationCardWindow card || card.IsClosed)
+        {
+            return;
+        }
+
+        var decision = LatexSourcePolicy.Evaluate(
+            e.Text,
+            e.Png?.Length ?? 0,
+            _sendScreenshot());
+        if (!decision.CanConvert)
+        {
+            card.ShowLatexFailure("选区太大，请缩小范围后重试。");
+            return;
+        }
+
+        _latexVersion++;
+        _latexCancellation?.Cancel();
+        _latexCancellation?.Dispose();
+        _latexCancellation = new CancellationTokenSource();
+        _latexCard = card;
+        var version = _latexVersion;
+        var cancellationToken = _latexCancellation.Token;
+
+        if (decision.ImageSkippedAsTooLarge)
+        {
+            card.ShowLatexNotice("选区较大，已改用文字识别结果。");
+        }
+
+        card.ShowLatexLoading();
+        try
+        {
+            TechnicalDiagnostics.Write(
+                "latex_requested",
+                new { useImage = decision.UseImage });
+            var request = new LatexConversionRequest
+            {
+                Text = e.Text,
+                // e.Png 是借用：请求体（含 base64）在 ConvertToLatexAsync 的第一
+                // 个 await 之前就已同步构造成形，所以卡片随后清零它也不会损坏
+                // 在途请求。这个前提一旦被打破（例如改成惰性编码），这里就会
+                // 静默发出一个全零的 PNG。
+                Png = decision.UseImage && e.Png is not null
+                    ? e.Png
+                    : default
+            };
+            var latex = await _translationService.ConvertToLatexAsync(
+                request,
+                _optionsProvider(),
+                cancellationToken);
+            if (version == _latexVersion && !card.IsClosed)
+            {
+                card.ShowLatex(latex);
+                TechnicalDiagnostics.Write("latex_completed");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 卡片已关闭或已被新的转换作废。
+        }
+        catch (TranslationException exception)
+        {
+            if (version == _latexVersion && !card.IsClosed)
+            {
+                card.ShowLatexFailure(exception.UserMessage);
+            }
+
+            TechnicalDiagnostics.Write(
+                "latex_failed",
+                new { kind = exception.Kind.ToString() });
+        }
+        catch (Exception)
+        {
+            if (version == _latexVersion && !card.IsClosed)
+            {
+                card.ShowLatexFailure("转换失败，请重试。");
+            }
+
+            TechnicalDiagnostics.Write(
+                "latex_failed",
+                new { kind = "unexpected_error" });
+        }
+        finally
+        {
+            if (version == _latexVersion)
+            {
+                _latexCancellation?.Dispose();
+                _latexCancellation = null;
+                _latexCard = null;
+            }
+        }
+    }
+
+    // 收起所有未钉住的卡片：活动卡只是藏起来留着复用，其余的直接关掉。
+    private void DismissTransientCards()
+    {
+        foreach (var card in _cards.ToArray())
+        {
+            if (!card.IsPinned &&
+                !ReferenceEquals(card, _activeCard))
+            {
+                CloseCard(card);
+            }
+        }
+
+        if (_activeCard is { IsPinned: false, IsClosed: false } active)
+        {
+            active.Hide();
+        }
+    }
 
     private (long Version, CancellationToken Token) BeginOperation()
     {
@@ -642,13 +1066,44 @@ internal sealed class SelectionTranslationController : IDisposable
 
     private void CancelAndHideTransientWindows()
     {
-        _operationVersion++;
-        _operationCancellation?.Cancel();
-        _operationCancellation?.Dispose();
-        _operationCancellation = null;
+        CancelInFlight();
+        CancelLatexInFlight();
         _selectionIcon.Hide();
-        _translationCard.Hide();
+        DismissTransientCards();
         _currentSelection = null;
+        DiscardCurrentScreenshot();
+
+        // 与卡片的处理解耦：OCR 框选遮罩靠它取消，绝不能因为「没有未钉住的
+        // 卡片可收」就跳过。
+        Dismissed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void DismissOnEscape()
+    {
+        // 框选进行中时 Esc 的本意是取消框选，不要顺手收掉钉住的卡片。
+        if (_isOcrCaptureActive)
+        {
+            CancelAndHideTransientWindows();
+            return;
+        }
+
+        var target = CardPinPolicy.SelectEscapeTarget(
+            hasVisibleActiveCard:
+                _activeCard is { IsClosed: false, IsVisible: true },
+            pinnedCount: _pinnedOrder.Count);
+
+        CancelInFlight();
+        CancelLatexInFlight();
+        _selectionIcon.Hide();
+        _currentSelection = null;
+        DiscardCurrentScreenshot();
+        DismissTransientCards();
+
+        if (target == CardDismissTarget.LatestPinnedCard)
+        {
+            CloseCard(_pinnedOrder[^1]);
+        }
+
         Dismissed?.Invoke(this, EventArgs.Empty);
     }
 }

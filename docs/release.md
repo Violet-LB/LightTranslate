@@ -40,10 +40,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap-inno-set
 随后运行完整发布流程：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 `
-  -Version 1.2.3 `
-  -Publisher LightTranslate
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
+
+版本号由 `scripts/build-release.ps1` 从 `src/LightTranslate.App/LightTranslate.App.csproj`
+的 `<VersionPrefix>` 读取，并传给 restore/build/test/publish 四个阶段；安装器版本号也
+来自同一处。传入与 csproj 不一致的 `-Version` 会直接失败，因此改版本号只需改 csproj。
+可选参数 `-Publisher`（默认 `LightTranslate`）与 `-InnoCompilerPath`。
 
 流程会依次清理发布产物、还原依赖、构建、运行全部测试、发布自包含 win-x64
 应用、编译 EXE 安装包并生成 SHA-256 文件。结果位于 `artifacts\installer`。

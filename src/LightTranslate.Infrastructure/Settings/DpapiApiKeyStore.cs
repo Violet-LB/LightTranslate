@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using LightTranslate.Infrastructure.Storage;
 
 namespace LightTranslate.Infrastructure.Settings;
 
@@ -15,11 +16,12 @@ public sealed class DpapiApiKeyStore : IApiKeyStore
         _credentialPath = credentialPath;
     }
 
-    public async Task<string> ReadAsync(CancellationToken cancellationToken)
+    public async Task<CredentialReadResult> ReadAsync(
+        CancellationToken cancellationToken)
     {
         if (!File.Exists(_credentialPath))
         {
-            return string.Empty;
+            return CredentialReadResult.Missing;
         }
 
         try
@@ -33,7 +35,8 @@ public sealed class DpapiApiKeyStore : IApiKeyStore
                 DataProtectionScope.CurrentUser);
             try
             {
-                return Encoding.UTF8.GetString(clearBytes);
+                return CredentialReadResult.Loaded(
+                    Encoding.UTF8.GetString(clearBytes));
             }
             finally
             {
@@ -42,47 +45,38 @@ public sealed class DpapiApiKeyStore : IApiKeyStore
         }
         catch (CryptographicException)
         {
-            return string.Empty;
+            // 主密钥失效（换了机器或用户、改过 Windows 密码、从备份还原）与
+            // 「用户没配 Key」必须区分开：折叠成空值会让下一次保存覆盖掉
+            // 唯一还可能被人工抢救的密文。
+            return CredentialReadResult.Failed;
         }
         catch (IOException)
         {
-            return string.Empty;
+            return CredentialReadResult.Failed;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return CredentialReadResult.Failed;
         }
     }
 
     public async Task WriteAsync(
-        string apiKey,
+        string payload,
         CancellationToken cancellationToken)
     {
-        var directory = Path.GetDirectoryName(_credentialPath);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            if (File.Exists(_credentialPath))
-            {
-                File.Delete(_credentialPath);
-            }
-
-            return;
-        }
-
-        var clearBytes = Encoding.UTF8.GetBytes(apiKey.Trim());
+        // 空载荷也写成一份可解密的空文档，绝不删除文件。删除不可逆，
+        // 而「没有任何 Key」用一份空文档就能表达。
+        var clearBytes = Encoding.UTF8.GetBytes(payload ?? string.Empty);
         try
         {
             var protectedBytes = ProtectedData.Protect(
                 clearBytes,
                 Entropy,
                 DataProtectionScope.CurrentUser);
-            var temporaryPath = _credentialPath + ".tmp";
-            await File.WriteAllBytesAsync(
-                temporaryPath,
+            await StorageFile.WriteAllBytesAsync(
+                _credentialPath,
                 protectedBytes,
                 cancellationToken);
-            File.Move(temporaryPath, _credentialPath, overwrite: true);
         }
         finally
         {

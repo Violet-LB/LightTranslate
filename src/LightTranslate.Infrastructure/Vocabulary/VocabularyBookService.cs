@@ -1,4 +1,5 @@
 using LightTranslate.Core.Vocabulary;
+using LightTranslate.Infrastructure.Storage;
 
 namespace LightTranslate.Infrastructure.Vocabulary;
 
@@ -28,6 +29,20 @@ public sealed class VocabularyBookService
 
     public int Count => _entries.Length;
 
+    /// <summary>
+    /// 最近一次加载的结果。Recovered 表示原文件无法解析、已改名备份保留；
+    /// Unreadable 表示原文件存在但连备份都失败，此时拒绝写入。
+    /// </summary>
+    public StorageLoadStatus LoadStatus { get; private set; } =
+        StorageLoadStatus.Missing;
+
+    /// <summary>读取失败时原文件的备份路径；未产生备份时为 null。</summary>
+    public string? LastBackupPath { get; private set; }
+
+    /// <summary>生词本曾无法解析，当前显示的是空词库。</summary>
+    public bool RecoveredFromUnreadableFile =>
+        LoadStatus == StorageLoadStatus.Recovered;
+
     public static VocabularyBookService CreateDefault()
     {
         var directory = Path.Combine(
@@ -46,8 +61,11 @@ public sealed class VocabularyBookService
         try
         {
             var loaded = await _repository.LoadAsync(cancellationToken);
-            _entries = loaded
-                .Where(IsUsableEntry)
+            LoadStatus = loaded.Status;
+            LastBackupPath = loaded.BackupPath;
+            _entries = loaded.Entries
+                .Select(NormalizeLoadedEntry)
+                .OfType<VocabularyEntry>()
                 .OrderByDescending(entry => entry.UpdatedAt)
                 .ToArray();
         }
@@ -209,6 +227,10 @@ public sealed class VocabularyBookService
             .ToArray();
         await _repository.SaveAsync(ordered, cancellationToken);
         _entries = ordered;
+
+        // The file on disk now matches this session, so a recovery notice
+        // describing the previous state would be stale on every reopen.
+        LoadStatus = _repository.LoadStatus;
     }
 
     private static VocabularyEntryDraft NormalizeDraft(
@@ -240,10 +262,28 @@ public sealed class VocabularyBookService
             pronunciation);
     }
 
-    private static bool IsUsableEntry(VocabularyEntry entry) =>
-        entry.Id != Guid.Empty &&
-        !string.IsNullOrWhiteSpace(entry.Term) &&
-        !string.IsNullOrWhiteSpace(entry.Meaning);
+    // Loading must not double as a cleanup pass: only entries that cannot be
+    // used at all (null, or no term to key on) are dropped. A missing Id is
+    // repaired instead of deleting an entry the user typed in; a missing
+    // meaning is kept so the user can still fill it in. Stored strings are
+    // coerced to non-null because JSON null reaches the search and editor
+    // paths that dereference them.
+    private static VocabularyEntry? NormalizeLoadedEntry(
+        VocabularyEntry? entry)
+    {
+        if (entry is null || string.IsNullOrWhiteSpace(entry.Term))
+        {
+            return null;
+        }
+
+        return entry with
+        {
+            Id = entry.Id == Guid.Empty ? Guid.NewGuid() : entry.Id,
+            Meaning = entry.Meaning ?? string.Empty,
+            PartOfSpeech = entry.PartOfSpeech ?? string.Empty,
+            Pronunciation = entry.Pronunciation ?? string.Empty
+        };
+    }
 
     private static string NormalizeWhitespace(string? value) =>
         string.Join(

@@ -68,7 +68,14 @@ public sealed class TesseractOcrEngine : IOcrEngine, IDisposable
                             pix,
                             PageSegMode.Auto);
                         cancellationToken.ThrowIfCancellationRequested();
-                        return page.GetText();
+                        var text = page.GetText();
+
+                        // GetText is the expensive part, so a cancellation that
+                        // lands while it runs must still be observed. Otherwise
+                        // the caller receives a successful result for an
+                        // operation the user already cancelled.
+                        cancellationToken.ThrowIfCancellationRequested();
+                        return text;
                     }
                     finally
                     {

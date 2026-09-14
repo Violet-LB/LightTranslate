@@ -1,5 +1,8 @@
+; AppVersion 由 scripts\build-release.ps1 以 /DAppVersion= 传入，该值来自
+; LightTranslate.App.csproj 的 VersionPrefix。此处刻意不提供默认值：
+; 一个与程序集不同的兜底版本号会静默产出错误版本的安装包。
 #ifndef AppVersion
-  #define AppVersion "1.3.1"
+  #error AppVersion is required; build through scripts\build-release.ps1
 #endif
 
 #ifndef Publisher

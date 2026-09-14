@@ -28,6 +28,10 @@ public sealed record ApplicationSettings
 
     public string OcrHotkey { get; init; } = DefaultOcrHotkey;
 
+    // 隐私开关，默认关闭：开启后点击卡片上的「转 LaTeX」会把当次框选截图
+    // 以 base64 发给用户配置的翻译服务（该模型必须支持图像输入）。
+    public bool LatexSendScreenshot { get; init; }
+
     public bool FollowSystemTheme { get; init; } = true;
 
     public bool StartWithWindows { get; init; }

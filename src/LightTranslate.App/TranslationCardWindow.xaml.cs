@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,6 +43,11 @@ public partial class TranslationCardWindow : Window
 
     private ScreenPoint _anchor;
     private string _copyText = string.Empty;
+    private string _latexSourceText = string.Empty;
+    private string _latexText = string.Empty;
+    // 本卡独占持有的框选截图；只有 OnClosed / ResetAutomaticSize 会清零它。
+    private byte[]? _latexPng;
+    private bool _isCompletedState;
     private bool _isUserPositioned;
     private int _sizeModeVersion;
     private VocabularyEntryDraft? _vocabularyCandidate;
@@ -61,10 +67,31 @@ public partial class TranslationCardWindow : Window
 
     public event EventHandler? RetryRequested;
 
+    public event EventHandler? SettingsRequested;
+
     public event EventHandler<VocabularyAddRequestedEventArgs>?
         VocabularyAddRequested;
 
     public event EventHandler? VocabularyBookRequested;
+
+    public event EventHandler? PinChanged;
+
+    public event EventHandler<LatexRequestedEventArgs>? LatexRequested;
+
+    // 钉住按钮就是状态真源，控制器只读它，不另存一份。
+    public bool IsPinned => PinButton.IsChecked == true;
+
+    // 已关闭的窗口不能再 Hide/Show，控制器靠它挡掉迟到的异步回写。
+    public bool IsClosed { get; private set; }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        IsClosed = true;
+        // Closed 是卡片移出集合的唯一入口，所有关闭路径都会经过这里，
+        // 所以截图的清零只需要挂在这一处。
+        ClearLatexSource();
+        base.OnClosed(e);
+    }
 
     public void ShowLoadingNear(
         ScreenPoint anchor,
@@ -73,30 +100,45 @@ public partial class TranslationCardWindow : Window
         _anchor = anchor;
         _isUserPositioned = false;
         ResetAutomaticSize();
-        HeaderText.Text = mode == TranslationMode.Word
-            ? "单词释义"
-            : "段落翻译";
+        HeaderText.Text = mode switch
+        {
+            TranslationMode.Word => "单词释义",
+            TranslationMode.Paragraph => "段落翻译",
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(mode),
+                mode,
+                "不支持的翻译模式。")
+        };
         SetStatus("正在翻译", CardStatusKind.Loading);
         SetTextContent("正在连接翻译服务…");
         _copyText = string.Empty;
         CancelButton.Visibility = Visibility.Visible;
+        SettingsButton.Visibility = Visibility.Collapsed;
         RetryButton.Visibility = Visibility.Collapsed;
         CopyButton.Visibility = Visibility.Collapsed;
+        PinButton.Visibility = Visibility.Collapsed;
         WindowPlacementService.PlaceAndShow(this, anchor);
     }
 
-    public void ShowOcrLoadingNear(ScreenPoint anchor)
+    public void ShowOcrLoadingNear(
+        ScreenPoint anchor,
+        bool screenshotWillBeSent)
     {
         _anchor = anchor;
         _isUserPositioned = false;
         ResetAutomaticSize();
         HeaderText.Text = "OCR 框选";
         SetStatus("正在本地识别", CardStatusKind.Loading);
-        SetTextContent("截图只在本机内存中处理，不会上传。");
+        SetTextContent(
+            screenshotWillBeSent
+                ? "截图只在本机内存中处理；点击「转 LaTeX」时会发送给当前翻译服务。"
+                : "截图只在本机内存中处理，不会上传。");
         _copyText = string.Empty;
         CancelButton.Visibility = Visibility.Visible;
+        SettingsButton.Visibility = Visibility.Collapsed;
         RetryButton.Visibility = Visibility.Collapsed;
         CopyButton.Visibility = Visibility.Collapsed;
+        PinButton.Visibility = Visibility.Collapsed;
         WindowPlacementService.PlaceAndShow(this, anchor);
     }
 
@@ -214,18 +256,148 @@ public partial class TranslationCardWindow : Window
         EnableResizingAfterLayout();
     }
 
-    public void ShowError(string message, bool canRetry)
+    public void ShowError(
+        string message,
+        bool canRetry,
+        bool canOpenSettings = false)
     {
         HeaderText.Text = "翻译未完成";
         SetStatus("需要处理", CardStatusKind.Error);
         SetTextContent(message);
         _copyText = string.Empty;
+        _isCompletedState = false;
+        LatexButton.Visibility = Visibility.Collapsed;
         CancelButton.Visibility = Visibility.Collapsed;
         CopyButton.Visibility = Visibility.Collapsed;
+        PinButton.Visibility = Visibility.Collapsed;
         RetryButton.Visibility = canRetry
             ? Visibility.Visible
             : Visibility.Collapsed;
+
+        // Configuration faults cannot be retried away, so the only useful
+        // action is the one that fixes them. Without this the error card would
+        // offer no action at all.
+        SettingsButton.Visibility = canOpenSettings
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         RefreshPlacement();
+    }
+
+    // LaTeX 源随卡片走：文字是本次捕获的原文，截图来自 OCR 框选。
+    // png 的所有权在此移交，调用方不应再持有或清零它。
+    public void SetLatexSource(string text, byte[]? png)
+    {
+        ClearLatexSource();
+        _latexSourceText = text ?? string.Empty;
+        _latexPng = png;
+    }
+
+    public bool HasLatexSource =>
+        _latexPng is not null ||
+        !string.IsNullOrWhiteSpace(_latexSourceText);
+
+    // OCR 只拿到截图、没有可用文字时走这里：卡片直接进入「可转 LaTeX」态。
+    public void ShowLatexReady(string hint)
+    {
+        HeaderText.Text = "公式转 LaTeX";
+        SetStatus("可以转换", CardStatusKind.Success);
+        SetTextContent(hint);
+        _copyText = string.Empty;
+        CancelButton.Visibility = Visibility.Collapsed;
+        RetryButton.Visibility = Visibility.Collapsed;
+        SettingsButton.Visibility = Visibility.Collapsed;
+        CopyButton.Visibility = Visibility.Collapsed;
+        AddVocabularyButton.Visibility = Visibility.Collapsed;
+        VocabularyShelf.Visibility = Visibility.Collapsed;
+        PinButton.Visibility = Visibility.Visible;
+        _isCompletedState = true;
+        LatexButton.Visibility = HasLatexSource
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        MinHeight = CompletedCardMinimumHeight;
+        RefreshPlacement();
+    }
+
+    public void ShowLatexLoading()
+    {
+        LatexStatusText.Text = "正在转换…";
+        LatexText.Text = "正在把公式转换为 LaTeX…";
+        LatexCopyButton.Visibility = Visibility.Collapsed;
+        LatexShelf.Visibility = Visibility.Visible;
+        LatexButton.IsEnabled = false;
+        SetStatus("正在转换", CardStatusKind.Loading);
+        RefreshPlacement();
+    }
+
+    public void ShowLatex(string latex)
+    {
+        _latexText = latex;
+        LatexText.Text = latex;
+        LatexStatusText.Text = "LaTeX 源码";
+        LatexCopyButton.Visibility = Visibility.Visible;
+        LatexShelf.Visibility = Visibility.Visible;
+        LatexButton.IsEnabled = true;
+        SetStatus("已转换为 LaTeX", CardStatusKind.Success);
+        RefreshPlacement();
+    }
+
+    public void ShowLatexFailure(string message)
+    {
+        LatexStatusText.Text = "转换未完成";
+        LatexText.Text = message;
+        LatexCopyButton.Visibility = Visibility.Collapsed;
+        LatexShelf.Visibility = Visibility.Visible;
+        LatexButton.IsEnabled = true;
+        SetStatus(message, CardStatusKind.Error);
+        RefreshPlacement();
+    }
+
+    // 视觉预算放不下截图：仍然是纯文字请求，必须让用户知道，但不能报成错误。
+    public void ShowLatexNotice(string message)
+    {
+        LatexStatusText.Text = message;
+        SetStatus(message, CardStatusKind.Loading);
+    }
+
+    private void ClearLatexSource()
+    {
+        if (_latexPng is not null)
+        {
+            CryptographicOperations.ZeroMemory(_latexPng);
+            _latexPng = null;
+        }
+
+        _latexSourceText = string.Empty;
+        _latexText = string.Empty;
+        LatexStatusText.Text = "LaTeX 源码";
+        LatexText.Text = string.Empty;
+        LatexShelf.Visibility = Visibility.Collapsed;
+        LatexCopyButton.Visibility = Visibility.Collapsed;
+        LatexButton.Visibility = Visibility.Collapsed;
+        LatexButton.IsEnabled = true;
+    }
+
+    private void LatexButton_OnClick(object sender, RoutedEventArgs e) =>
+        LatexRequested?.Invoke(
+            this,
+            new LatexRequestedEventArgs(_latexSourceText, _latexPng));
+
+    private void LatexCopyButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_latexText))
+        {
+            return;
+        }
+
+        try
+        {
+            System.Windows.Clipboard.SetText(_latexText);
+            SetStatus("已复制 LaTeX", CardStatusKind.Success);
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            SetStatus("剪贴板正忙，请重试", CardStatusKind.Error);
+        }
     }
 
     private void SetTextContent(string text)
@@ -303,6 +475,7 @@ public partial class TranslationCardWindow : Window
     {
         _vocabularyCandidate = vocabularyCandidate;
         CancelButton.Visibility = Visibility.Collapsed;
+        SettingsButton.Visibility = Visibility.Collapsed;
         RetryButton.Visibility = Visibility.Collapsed;
         AddVocabularyButton.Visibility =
             vocabularyCandidate is null
@@ -310,7 +483,12 @@ public partial class TranslationCardWindow : Window
                 : Visibility.Visible;
         SetVocabularySavedState(isAlreadySaved);
         CopyButton.Visibility = Visibility.Visible;
+        PinButton.Visibility = Visibility.Visible;
         VocabularyShelf.Visibility = Visibility.Visible;
+        _isCompletedState = true;
+        LatexButton.Visibility = HasLatexSource
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         MinHeight = CompletedCardMinimumHeight;
     }
 
@@ -318,6 +496,8 @@ public partial class TranslationCardWindow : Window
     {
         _sizeModeVersion++;
         _vocabularyCandidate = null;
+        _isCompletedState = false;
+        ClearLatexSource();
         SetVocabularyPanelExpanded(
             isExpanded: false,
             adjustHeight: false);
@@ -326,6 +506,9 @@ public partial class TranslationCardWindow : Window
         VocabularyShelf.Visibility = Visibility.Collapsed;
         AddVocabularyButton.Visibility = Visibility.Collapsed;
         ResizeLayer.Visibility = Visibility.Collapsed;
+        // 只收敛可见性，不动 PinButton.IsChecked：程序化改 IsChecked 会触发
+        // Unchecked → PinChanged，让控制器在「重置尺寸」的中间态里重入关闭/驱逐逻辑。
+        PinButton.Visibility = Visibility.Collapsed;
         MinHeight = LoadingCardMinimumHeight;
         InteractionHintText.Text = "拖动移动";
         ResultScrollViewer.MaxHeight = AutomaticContentMaxHeight;
@@ -355,8 +538,10 @@ public partial class TranslationCardWindow : Window
         Dispatcher.BeginInvoke(
             () =>
             {
+                // 判据是「已进入完成态」，不是「复制按钮可见」——后者只是它的
+                // 一个巧合代理，换成没有译文可复制的卡片就会静默失配。
                 if (sizeModeVersion != _sizeModeVersion ||
-                    CopyButton.Visibility != Visibility.Visible)
+                    !_isCompletedState)
                 {
                     return;
                 }
@@ -379,9 +564,7 @@ public partial class TranslationCardWindow : Window
                 ResultScrollViewer.MaxHeight =
                     double.PositiveInfinity;
                 ResizeLayer.Visibility = Visibility.Visible;
-                InteractionHintText.Text = _isVocabularyPanelExpanded
-                    ? "拖动移动 · 分隔条/边缘调大小"
-                    : "拖动移动 · 边缘调大小";
+                UpdateInteractionHint();
             },
             DispatcherPriority.ContextIdle);
     }
@@ -624,9 +807,7 @@ public partial class TranslationCardWindow : Window
             _collapsedCardHeight = 0;
         }
 
-        InteractionHintText.Text = isExpanded
-            ? "拖动移动 · 分隔条/边缘调大小"
-            : "拖动移动 · 边缘调大小";
+        UpdateInteractionHint();
         RefreshPlacement();
     }
 
@@ -663,6 +844,47 @@ public partial class TranslationCardWindow : Window
         };
         return edge != ResizeEdge.None;
     }
+
+    private void PinButton_OnChecked(
+        object sender,
+        RoutedEventArgs e) =>
+        OnPinToggled(isPinned: true);
+
+    private void PinButton_OnUnchecked(
+        object sender,
+        RoutedEventArgs e) =>
+        OnPinToggled(isPinned: false);
+
+    private void OnPinToggled(bool isPinned)
+    {
+        if (isPinned)
+        {
+            // 钉住即视为用户已定位：RefreshPlacement 不再按锚点把卡片拽回去。
+            _isUserPositioned = true;
+
+            // 正常路径下 EnableResizingAfterLayout 已经把尺寸固化成 Manual；
+            // 这里兜住「刚出结果就立刻点钉住、ContextIdle 回调还没跑」那一瞬，
+            // 否则后续任何重排都会让钉住的卡片自己长高、底边漂走。
+            if (SizeToContent != SizeToContent.Manual)
+            {
+                Width = Math.Clamp(ActualWidth, MinWidth, MaxWidth);
+                Height = Math.Clamp(ActualHeight, MinHeight, MaxHeight);
+                SizeToContent = SizeToContent.Manual;
+            }
+        }
+
+        UpdateInteractionHint();
+        PinChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdateInteractionHint() =>
+        InteractionHintText.Text = (IsPinned, _isVocabularyPanelExpanded) switch
+        {
+            (true, true) => "已钉住 · 拖动移动 · 分隔条/边缘调大小",
+            (true, false) => "已钉住 · 拖动移动 · 边缘调大小",
+            (false, true) => "拖动移动 · 分隔条/边缘调大小",
+            (false, false) => "拖动移动 · 边缘调大小"
+        };
 
     private void CopyButton_OnClick(
         object sender,
@@ -715,6 +937,11 @@ public partial class TranslationCardWindow : Window
         object sender,
         RoutedEventArgs e) =>
         VocabularyBookRequested?.Invoke(this, EventArgs.Empty);
+
+    private void SettingsButton_OnClick(
+        object sender,
+        RoutedEventArgs e) =>
+        SettingsRequested?.Invoke(this, EventArgs.Empty);
 
     private void RetryButton_OnClick(
         object sender,

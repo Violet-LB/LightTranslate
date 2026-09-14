@@ -225,6 +225,11 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <!--  WPF 的下拉框只要曾经获得过键盘焦点，就会把滚轮当成换项操作，
+                  即使下拉是关闭的（官方 OnMouseWheel 只检查 IsKeyboardFocusWithin）。
+                  设置页里这会让滚页面变成静默切换配置、甚至改动禁用名单。  -->
+            <EventSetter Event="PreviewMouseWheel"
+                         Handler="ComboBox_OnPreviewMouseWheel" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">

@@ -30,13 +30,23 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService
 
         try
         {
-            return mode == TranslationMode.Word
-                ? await TranslateWordAsync(text, options, cancellationToken)
-                : await TranslateParagraphAsync(
+            // 穷尽 switch：新增翻译模式时这里会显式抛错，而不是静默走段落分支。
+            return mode switch
+            {
+                TranslationMode.Word => await TranslateWordAsync(
+                    text,
+                    options,
+                    cancellationToken),
+                TranslationMode.Paragraph => await TranslateParagraphAsync(
                     text,
                     options,
                     progress,
-                    cancellationToken);
+                    cancellationToken),
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(mode),
+                    mode,
+                    "不支持的翻译模式。")
+            };
         }
         catch (TranslationException)
         {
@@ -57,6 +67,86 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService
             throw Failure(
                 TranslationFailureKind.StreamInterrupted,
                 "翻译连接中断，请重试。",
+                exception);
+        }
+        catch (InvalidDataException exception)
+        {
+            // InvalidDataException derives from SystemException and therefore
+            // does not match the IOException clause above, so a malformed SSE
+            // chunk used to escape this mapping entirely, losing the
+            // InvalidResponse kind and showing the generic failure text.
+            throw Failure(
+                TranslationFailureKind.InvalidResponse,
+                "服务返回了无法识别的内容，请重试。",
+                exception);
+        }
+        catch (JsonException exception)
+        {
+            throw Failure(
+                TranslationFailureKind.InvalidResponse,
+                "服务返回了无法识别的内容，请重试。",
+                exception);
+        }
+    }
+
+    public async Task<string> ConvertToLatexAsync(
+        LatexConversionRequest request,
+        TranslationServiceOptions options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ValidateOptions(options);
+
+        try
+        {
+            var body = ChatCompletionRequestFactory.CreateLatexJson(
+                request,
+                options,
+                stream: false);
+            using var response = await SendBodyAsync(
+                body,
+                options,
+                stream: false,
+                cancellationToken);
+            await EnsureSuccessAsync(
+                response,
+                cancellationToken,
+                request.HasImage
+                    ? "视觉模型拒绝了请求，请检查当前模型是否支持图片输入。"
+                    : null);
+            var payload = await response.Content.ReadAsStringAsync(
+                cancellationToken);
+            var completion = ParseCompletion(payload);
+            var latex = LatexResponsePolicy.Normalize(
+                completion.Content);
+            if (!LatexResponsePolicy.IsUsable(latex))
+            {
+                throw Failure(
+                    TranslationFailureKind.EmptyResponse,
+                    "服务返回空内容。");
+            }
+
+            return latex;
+        }
+        catch (TranslationException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Failure(
+                TranslationFailureKind.Timeout,
+                "转换超时，请重试。");
+        }
+        catch (HttpRequestException exception)
+        {
+            throw MapHttpRequestException(exception);
+        }
+        catch (IOException exception)
+        {
+            throw Failure(
+                TranslationFailureKind.StreamInterrupted,
+                "转换连接中断，请重试。",
                 exception);
         }
         catch (JsonException exception)
@@ -218,7 +308,6 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService
         int? maxTokens,
         CancellationToken cancellationToken)
     {
-        var endpoint = ApiEndpointBuilder.Build(options.BaseUrl);
         var body = ChatCompletionRequestFactory.CreateJson(
             text,
             mode,
@@ -226,6 +315,20 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService
             stream,
             requestJsonMode,
             maxTokens);
+        return await SendBodyAsync(
+            body,
+            options,
+            stream,
+            cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendBodyAsync(
+        string body,
+        TranslationServiceOptions options,
+        bool stream,
+        CancellationToken cancellationToken)
+    {
+        var endpoint = ApiEndpointBuilder.Build(options.BaseUrl);
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
@@ -244,7 +347,8 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService
 
     private static async Task EnsureSuccessAsync(
         HttpResponseMessage response,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? rejectionMessage = null)
     {
         if (response.IsSuccessStatusCode)
         {
@@ -281,7 +385,7 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService
                     "翻译服务暂时不可用，请稍后重试。"),
             _ => Failure(
                 TranslationFailureKind.InvalidResponse,
-                "翻译服务拒绝了请求，请检查设置。")
+                rejectionMessage ?? "翻译服务拒绝了请求，请检查设置。")
         };
     }
 

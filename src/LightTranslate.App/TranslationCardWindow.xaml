@@ -47,6 +47,19 @@
             </Setter>
         </Style>
 
+        <!-- LaTeX 源码要能看清 \frac{}{} 这类反斜杠命令，换成等宽字体即可，
+             其余（只读、可选中、透明底）沿用 SelectableResultText。 -->
+        <Style x:Key="SelectableLatexText"
+               BasedOn="{StaticResource SelectableResultText}"
+               TargetType="TextBox">
+            <Setter Property="FontFamily"
+                    Value="Cascadia Mono, Consolas, Courier New" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Foreground"
+                    Value="{DynamicResource TextBrush}" />
+        </Style>
+
         <Style x:Key="CardCloseButton"
                TargetType="Button">
             <Setter Property="Width" Value="28" />
@@ -80,6 +93,80 @@
                                         Property="Background"
                                         Value="{DynamicResource AccentSoftBrush}" />
                             </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  触发器按「由弱到强」声明：同属性上后声明的触发器胜出，
+              所以激活态必须排在未选中态之后。  -->
+        <Style x:Key="CardPinButton"
+               TargetType="ToggleButton">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground"
+                    Value="{DynamicResource CardSubtleTextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="PinSurface"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource PanelBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked"
+                                               Value="True" />
+                                    <Condition Property="IsMouseOver"
+                                               Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource AccentPressedBrush}" />
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked"
+                                               Value="True" />
+                                    <Condition Property="IsPressed"
+                                               Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource AccentPressedBrush}" />
+                            </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -250,6 +337,8 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition x:Name="VocabularyRow"
                                    Height="Auto" />
+                    <RowDefinition x:Name="LatexRow"
+                                   Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
@@ -322,22 +411,43 @@
                             </Border>
                         </StackPanel>
 
-                        <Button Grid.Column="2"
-                                VerticalAlignment="Center"
-                                Style="{StaticResource CardCloseButton}"
-                                Click="CloseButton_OnClick"
-                                ToolTip="关闭">
-                            <Path Width="10"
-                                  Height="10"
-                                  Data="M 1 1 L 9 9 M 9 1 L 1 9"
-                                  Stroke="{Binding Foreground,
-                                      RelativeSource={RelativeSource
-                                      AncestorType=Button}}"
-                                  StrokeThickness="1.6"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  Stretch="Uniform" />
-                        </Button>
+                        <StackPanel Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal">
+                            <ToggleButton x:Name="PinButton"
+                                          Margin="0,0,4,0"
+                                          Style="{StaticResource CardPinButton}"
+                                          Visibility="Collapsed"
+                                          Checked="PinButton_OnChecked"
+                                          Unchecked="PinButton_OnUnchecked"
+                                          ToolTip="钉住卡片，翻译新内容时另开一张">
+                                <Path Width="11"
+                                      Height="11"
+                                      Data="M 3 2.5 L 9 2.5 M 4 2.5 L 4 6 M 8 2.5 L 8 6 M 3 6 L 9 6 M 6 6 L 6 10.5"
+                                      Stroke="{Binding Foreground,
+                                          RelativeSource={RelativeSource
+                                          AncestorType=ToggleButton}}"
+                                      StrokeThickness="1.2"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Stretch="Uniform" />
+                            </ToggleButton>
+                            <Button VerticalAlignment="Center"
+                                    Style="{StaticResource CardCloseButton}"
+                                    Click="CloseButton_OnClick"
+                                    ToolTip="关闭">
+                                <Path Width="10"
+                                      Height="10"
+                                      Data="M 1 1 L 9 9 M 9 1 L 1 9"
+                                      Stroke="{Binding Foreground,
+                                          RelativeSource={RelativeSource
+                                          AncestorType=Button}}"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Stretch="Uniform" />
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
@@ -595,7 +705,69 @@
                     </Grid>
                 </Border>
 
-                <Grid Grid.Row="5"
+                <Border x:Name="LatexShelf"
+                        Grid.Row="5"
+                        Margin="0"
+                        VerticalAlignment="Stretch"
+                        Background="{DynamicResource PanelBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="0,1,0,1"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Margin="20,9,14,9">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="24"
+                                    Height="20"
+                                    Background="{DynamicResource AccentSoftBrush}"
+                                    CornerRadius="6">
+                                <TextBlock HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           FontFamily="Consolas"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentBrush}"
+                                           Text="TeX" />
+                            </Border>
+                            <TextBlock x:Name="LatexStatusText"
+                                       Grid.Column="1"
+                                       Margin="8,0,8,0"
+                                       VerticalAlignment="Center"
+                                       FontFamily="Microsoft YaHei UI"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       Text="LaTeX 源码"
+                                       TextTrimming="CharacterEllipsis"
+                                       TextWrapping="NoWrap" />
+                            <Button x:Name="LatexCopyButton"
+                                    Grid.Column="2"
+                                    Style="{StaticResource CardSecondaryActionButton}"
+                                    Visibility="Collapsed"
+                                    Click="LatexCopyButton_OnClick"
+                                    Content="复制 LaTeX" />
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="1"
+                                      MaxHeight="220"
+                                      Margin="18,0,18,14"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <TextBox x:Name="LatexText"
+                                     Style="{StaticResource SelectableLatexText}" />
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Row="6"
                       Margin="19,13,18,15">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -627,6 +799,12 @@
                     <StackPanel Grid.Column="1"
                                 HorizontalAlignment="Right"
                                 Orientation="Horizontal">
+                        <Button x:Name="SettingsButton"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource CardActionButton}"
+                                Visibility="Collapsed"
+                                Click="SettingsButton_OnClick"
+                                Content="打开设置" />
                         <Button x:Name="RetryButton"
                                 Margin="0,0,8,0"
                                 Style="{StaticResource CardSecondaryActionButton}"
@@ -645,6 +823,12 @@
                                 Visibility="Collapsed"
                                 Click="AddVocabularyButton_OnClick"
                                 Content="加入生词本" />
+                        <Button x:Name="LatexButton"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource CardSecondaryActionButton}"
+                                Visibility="Collapsed"
+                                Click="LatexButton_OnClick"
+                                Content="转 LaTeX" />
                         <Button x:Name="CopyButton"
                                 Style="{StaticResource CardActionButton}"
                                 Visibility="Collapsed"

@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using LightTranslate.Core.Text;
+using LightTranslate.Core.Translation;
 using LightTranslate.Infrastructure.Translation;
 
 namespace LightTranslate.Infrastructure.Tests.Translation;
@@ -92,6 +93,78 @@ public sealed class LocalHttpServerIntegrationTests
     }
 
     [Fact]
+    public async Task LatexConversion_WithImage_SendsDataUrlOverTheWire()
+    {
+        const string response =
+            """
+            {
+              "model": "fake-vision-model",
+              "choices": [
+                { "message": { "content": "质能关系为 $E = mc^2$。" } }
+              ]
+            }
+            """;
+        await using var server = new LocalFakeChatServer(
+            "application/json",
+            response);
+        using var httpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+        var service = new OpenAiCompatibleTranslationService(httpClient);
+
+        var latex = await service.ConvertToLatexAsync(
+            new LatexConversionRequest
+            {
+                Text = "E = mc^2",
+                Png = new byte[] { 137, 80, 78, 71 }
+            },
+            CreateOptions(server.BaseUrl),
+            CancellationToken.None);
+        await server.Completion;
+
+        // 这条测试的价值在于：多模态请求体真的上了线，而不只是在工厂里长对了样子。
+        Assert.Equal("质能关系为 $E = mc^2$。", latex);
+        Assert.Contains("\"image_url\"", server.RequestBody);
+        Assert.Contains(
+            "\"data:image/png;base64,",
+            server.RequestBody);
+        Assert.Equal("Bearer integration-test-key", server.Authorization);
+    }
+
+    [Fact]
+    public async Task LatexConversion_TextOnly_SendsNoImagePart()
+    {
+        const string response =
+            """
+            {
+              "model": "fake-model",
+              "choices": [
+                { "message": { "content": "$x^2$" } }
+              ]
+            }
+            """;
+        await using var server = new LocalFakeChatServer(
+            "application/json",
+            response);
+        using var httpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+        var service = new OpenAiCompatibleTranslationService(httpClient);
+
+        await service.ConvertToLatexAsync(
+            new LatexConversionRequest { Text = "x^2" },
+            CreateOptions(server.BaseUrl),
+            CancellationToken.None);
+        await server.Completion;
+
+        // 隐私默认值的自动化闸门：不带截图时请求体里不能出现任何图像字段。
+        Assert.DoesNotContain("image_url", server.RequestBody);
+        Assert.DoesNotContain("base64", server.RequestBody);
+    }
+
+    [Fact]
     public async Task Translation_CanBeCancelledWhileServerIsWaiting()
     {
         await using var server = new LocalFakeChatServer(
@@ -113,6 +186,40 @@ public sealed class LocalHttpServerIntegrationTests
                 CreateOptions(server.BaseUrl),
                 progress: null,
                 cancellation.Token));
+    }
+
+    [Fact]
+    public async Task ParagraphTranslation_MapsMalformedSseChunkToInvalidResponse()
+    {
+        const string sse =
+            """
+            data: {not-json}
+
+            data: [DONE]
+
+            """;
+        await using var server = new LocalFakeChatServer(
+            "text/event-stream",
+            sse);
+        using var httpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+        var service = new OpenAiCompatibleTranslationService(httpClient);
+
+        var exception = await Assert.ThrowsAsync<TranslationException>(
+            () => service.TranslateAsync(
+                "Broken chunk.",
+                TranslationMode.Paragraph,
+                CreateOptions(server.BaseUrl),
+                progress: null,
+                CancellationToken.None));
+
+        // InvalidDataException 继承自 SystemException 而不是 IOException，
+        // 曾经整条逃出错误映射，丢掉 InvalidResponse 分类并显示通用文案。
+        Assert.Equal(
+            TranslationFailureKind.InvalidResponse,
+            exception.Kind);
     }
 
     private static TranslationServiceOptions CreateOptions(string baseUrl) =>

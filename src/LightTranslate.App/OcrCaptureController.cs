@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using LightTranslate.Core.Geometry;
 using LightTranslate.Core.Ocr;
 
@@ -7,6 +8,7 @@ internal sealed class OcrCaptureController : IDisposable
 {
     private readonly IOcrService _ocrService;
     private readonly SelectionTranslationController _translationController;
+    private readonly Func<bool> _sendScreenshot;
     private readonly ScreenRegionSelector _regionSelector = new();
     private readonly ScreenCaptureService _screenCapture = new();
     private CancellationTokenSource? _cancellation;
@@ -14,10 +16,12 @@ internal sealed class OcrCaptureController : IDisposable
 
     internal OcrCaptureController(
         IOcrService ocrService,
-        SelectionTranslationController translationController)
+        SelectionTranslationController translationController,
+        Func<bool> sendScreenshot)
     {
         _ocrService = ocrService;
         _translationController = translationController;
+        _sendScreenshot = sendScreenshot;
         _translationController.Dismissed += OnTransientsDismissed;
     }
 
@@ -38,6 +42,11 @@ internal sealed class OcrCaptureController : IDisposable
             FinishOperation(version);
             return;
         }
+
+        // 视觉模式下要留着给「转 LaTeX」用。开关关闭时它恒为 null——
+        // 这是隐私默认值的落地点，不是 UI 提示。
+        byte[]? payload = null;
+        var screenshotWillBeSent = _sendScreenshot();
 
         try
         {
@@ -63,12 +72,23 @@ internal sealed class OcrCaptureController : IDisposable
             var anchor = new ScreenPoint(
                 selection.Value.Right,
                 selection.Value.Bottom);
-            _translationController.ShowOcrLoading(anchor);
+            _translationController.ShowOcrLoading(
+                anchor,
+                screenshotWillBeSent);
 
             using var image = _screenCapture.Capture(selection.Value);
             TechnicalDiagnostics.Write(
                 "ocr_image_captured",
                 new { byteLength = image.PngBytes.Length });
+
+            // 复制必须发生在 using 作用域之内：OcrImage.Dispose 会把 PngBytes
+            // 指向的同一块数组清零，事后再读只会拿到一片 0x00（base64 出来还是
+            // 个合法 PNG，不报错）。
+            if (screenshotWillBeSent)
+            {
+                payload = image.PngBytes.ToArray();
+            }
+
             var result = await _ocrService.RecognizeAsync(
                 image,
                 cancellationToken);
@@ -87,7 +107,9 @@ internal sealed class OcrCaptureController : IDisposable
             FinishOperation(version);
             _translationController.TranslateOcrText(
                 result.Text,
-                anchor);
+                anchor,
+                payload);
+            payload = null; // 所有权移交给卡片
         }
         catch (OperationCanceledException)
         {
@@ -103,9 +125,23 @@ internal sealed class OcrCaptureController : IDisposable
         {
             if (version == _operationVersion)
             {
-                _translationController.ShowOcrError(
-                    GetCursorAnchor(),
-                    exception.UserMessage);
+                // 视觉模式下「识别成功但没有英文」意味着这块区域大概率是公式，
+                // 那不是失败：开一张只有「转 LaTeX」的卡片。
+                // 注意 CaptureTooSmall 是另一回事——那是根本没截到东西。
+                if (payload is not null &&
+                    exception.Kind == OcrFailureKind.NoEnglishText)
+                {
+                    _translationController.ShowOcrLatexOnly(
+                        GetCursorAnchor(),
+                        payload);
+                    payload = null; // 所有权移交给卡片
+                }
+                else
+                {
+                    _translationController.ShowOcrError(
+                        GetCursorAnchor(),
+                        exception.UserMessage);
+                }
             }
 
             TechnicalDiagnostics.Write(
@@ -127,6 +163,12 @@ internal sealed class OcrCaptureController : IDisposable
         }
         finally
         {
+            // 取消、版本失效等没走到移交的路径，在这里兜底清零。
+            if (payload is not null)
+            {
+                CryptographicOperations.ZeroMemory(payload);
+            }
+
             FinishOperation(version);
         }
     }

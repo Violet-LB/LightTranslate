@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 using LightTranslate.Core.Geometry;
 
 namespace LightTranslate.App;
@@ -31,7 +33,10 @@ internal static class WindowPlacementService
             new nint(currentStyle | WsExToolWindow | WsExNoActivate));
     }
 
-    internal static void PlaceAndShow(Window window, ScreenPoint anchor)
+    internal static ScreenRect PlaceAndShow(
+        Window window,
+        ScreenPoint anchor,
+        ScreenSize? designSize = null)
     {
         var target = new NativePoint(
             (int)Math.Round(anchor.X),
@@ -40,13 +45,27 @@ internal static class WindowPlacementService
         var monitorInfo = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(monitor, ref monitorInfo))
         {
-            return;
+            return default;
         }
 
         ReadDpi(monitor, out var dpiX, out var dpiY);
+
+        // WPF rewrites Width/Height while handling WM_DPICHANGED (it applies
+        // the system suggested rect derived from the pre-move size). A window
+        // that already travelled between monitors can therefore carry a
+        // shrunken DIP size; the pinned design size must win, otherwise every
+        // later placement keeps computing the clipped size again.
+        var dipWidth = designSize?.Width ?? window.Width;
+        var dipHeight = designSize?.Height ?? ResolveHeight(window);
+        if (designSize is not null)
+        {
+            window.Width = designSize.Value.Width;
+            window.Height = designSize.Value.Height;
+        }
+
         var pixelSize = new ScreenSize(
-            Math.Ceiling(window.Width * dpiX / 96d),
-            Math.Ceiling(ResolveHeight(window) * dpiY / 96d));
+            Math.Ceiling(dipWidth * dpiX / 96d),
+            Math.Ceiling(dipHeight * dpiY / 96d));
         var workArea = new ScreenRect(
             monitorInfo.Work.Left,
             monitorInfo.Work.Top,
@@ -57,14 +76,54 @@ internal static class WindowPlacementService
             pixelSize,
             workArea);
 
-        window.Left = position.X * 96d / dpiX;
-        window.Top = position.Y * 96d / dpiY;
+        // WPF interprets Left/Top in DIPs using the window's current DPI
+        // scale, not the target monitor's. Converting with the stale scale
+        // lands the HWND exactly on the intended physical pixel position, so
+        // the window is created on the target monitor and picks up the
+        // correct DPI immediately instead of transitioning afterwards.
+        ReadWindowScale(window, dpiX, dpiY, out var scaleX, out var scaleY);
+        window.Left = position.X / scaleX;
+        window.Top = position.Y / scaleY;
         if (!window.IsVisible)
         {
             window.Show();
         }
 
+        ApplyPhysicalRect(window, position, pixelSize);
+
+        // The SetWindowPos above can trigger WM_DPICHANGED synchronously, and
+        // WPF then resizes the window to the suggested rect - which is based
+        // on the pre-move size and can be smaller than the content. Re-assert
+        // the intended physical rect once the dispatcher drained that work,
+        // so a floating window can never stay clipped by a smaller HWND.
+        _ = window.Dispatcher.BeginInvoke(
+            DispatcherPriority.Loaded,
+            new Action(() =>
+            {
+                if (window.IsVisible)
+                {
+                    ApplyPhysicalRect(window, position, pixelSize);
+                }
+            }));
+
+        return new ScreenRect(
+            position.X,
+            position.Y,
+            pixelSize.Width,
+            pixelSize.Height);
+    }
+
+    internal static void ApplyPhysicalRect(
+        Window window,
+        ScreenPoint position,
+        ScreenSize pixelSize)
+    {
         var handle = new WindowInteropHelper(window).Handle;
+        if (handle == nint.Zero)
+        {
+            return;
+        }
+
         // Re-assert the topmost z-order after every placement. Using HWND_TOP
         // (nint.Zero) only raises a non-activating tool window briefly, and the
         // foreground/source application can re-raise itself above it, leaving the
@@ -78,6 +137,38 @@ internal static class WindowPlacementService
             (int)Math.Round(pixelSize.Width),
             (int)Math.Round(pixelSize.Height),
             SwpNoActivate | SwpNoOwnerZOrder);
+    }
+
+    private static void ReadWindowScale(
+        Window window,
+        uint dpiX,
+        uint dpiY,
+        out double scaleX,
+        out double scaleY)
+    {
+        // A window without a presentation source has not been shown yet; its
+        // DIP coordinates are first applied when WPF creates the HWND, which
+        // happens under the target monitor's scale.
+        // These are divisors for pixel-to-DIP conversion, so they must be
+        // pixels per DIP (dpi/96), matching TransformToDevice.M11 below.
+        scaleX = dpiX / 96d;
+        scaleY = dpiY / 96d;
+
+        if (PresentationSource.FromVisual(window)?.CompositionTarget
+            is not { } compositionTarget)
+        {
+            return;
+        }
+
+        var transform = compositionTarget.TransformToDevice;
+        if (double.IsFinite(transform.M11) &&
+            double.IsFinite(transform.M22) &&
+            transform.M11 > 0 &&
+            transform.M22 > 0)
+        {
+            scaleX = transform.M11;
+            scaleY = transform.M22;
+        }
     }
 
     private static double ResolveHeight(Window window) =>

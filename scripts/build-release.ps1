@@ -1,7 +1,8 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
+    # 省略时从 LightTranslate.App.csproj 的 VersionPrefix 读取，该文件是版本号唯一真源。
     [ValidatePattern('^\d+\.\d+\.\d+(?:\.\d+)?$')]
-    [string]$Version = '1.2.3',
+    [string]$Version,
 
     [ValidateNotNullOrEmpty()]
     [string]$Publisher = 'LightTranslate',
@@ -21,6 +22,51 @@ $installerDirectory = Join-Path $projectRoot 'artifacts\installer'
 $installerScript = Join-Path $projectRoot 'packaging\LightTranslate.iss'
 $cleanupScript = Join-Path $projectRoot 'scripts\cleanup-iteration.ps1'
 $artifactsRoot = [System.IO.Path]::GetFullPath((Join-Path $projectRoot 'artifacts'))
+
+function Read-ProjectVersion {
+    param([Parameter(Mandatory)][string]$ProjectPath)
+
+    [xml]$project = Get-Content -LiteralPath $ProjectPath -Raw -Encoding UTF8
+    $prefix = @($project.Project.PropertyGroup.VersionPrefix) |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($prefix)) {
+        throw "VersionPrefix was not found in $ProjectPath."
+    }
+
+    return $prefix.Trim()
+}
+
+function Read-ManifestVersion {
+    param([Parameter(Mandatory)][string]$ManifestPath)
+
+    [xml]$manifest = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8
+    $identity = $manifest.SelectSingleNode(
+        "/*[local-name()='assembly']/*[local-name()='assemblyIdentity']")
+    if ($null -eq $identity -or
+        [string]::IsNullOrWhiteSpace($identity.version)) {
+        throw "assemblyIdentity version was not found in $ManifestPath."
+    }
+
+    return $identity.version.Trim()
+}
+
+$projectVersion = Read-ProjectVersion -ProjectPath $appProject
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $Version = $projectVersion
+}
+elseif ($Version -ne $projectVersion) {
+    throw "Requested version $Version does not match VersionPrefix $projectVersion in LightTranslate.App.csproj. Update the project file instead of passing -Version."
+}
+
+# app.manifest carries a hand-maintained copy of the version. It is not
+# generated from the project file, so it would silently go stale again.
+$manifestPath = Join-Path $projectRoot 'src\LightTranslate.App\app.manifest'
+$manifestVersion = Read-ManifestVersion -ManifestPath $manifestPath
+if ($manifestVersion -notlike "$Version.*") {
+    throw "app.manifest assemblyIdentity version is $manifestVersion but VersionPrefix is $Version. Update app.manifest to $Version.0."
+}
+
 $expectedInstallerName = "LightTranslate-Setup-$Version-x64.exe"
 $expectedInstallerPath = Join-Path $installerDirectory $expectedInstallerName
 
@@ -81,7 +127,8 @@ try {
         $solutionPath,
         '--configfile',
         $nugetConfig,
-        '-p:NuGetAudit=false'
+        '-p:NuGetAudit=false',
+        "-p:Version=$Version"
     )
 
     Invoke-CheckedCommand -Command $dotnetCommand -Arguments @(
@@ -89,7 +136,8 @@ try {
         $solutionPath,
         '--configuration',
         'Release',
-        '--no-restore'
+        '--no-restore',
+        "-p:Version=$Version"
     )
 
     Invoke-CheckedCommand -Command $dotnetCommand -Arguments @(
@@ -98,7 +146,8 @@ try {
         '--configuration',
         'Release',
         '--no-build',
-        '--no-restore'
+        '--no-restore',
+        "-p:Version=$Version"
     )
 
     Invoke-CheckedCommand -Command $dotnetCommand -Arguments @(
@@ -108,7 +157,8 @@ try {
         'win-x64',
         '--configfile',
         $nugetConfig,
-        '-p:NuGetAudit=false'
+        '-p:NuGetAudit=false',
+        "-p:Version=$Version"
     )
 
     Invoke-CheckedCommand -Command $dotnetCommand -Arguments @(

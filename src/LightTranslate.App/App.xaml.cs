@@ -6,6 +6,7 @@ using LightTranslate.Core.Ocr;
 using LightTranslate.Infrastructure.Ocr;
 using LightTranslate.Infrastructure.Selection;
 using LightTranslate.Infrastructure.Settings;
+using LightTranslate.Infrastructure.Storage;
 using LightTranslate.Infrastructure.Translation;
 using LightTranslate.Infrastructure.Vocabulary;
 
@@ -70,7 +71,9 @@ public partial class App : System.Windows.Application
                 BuildTranslationOptions,
                 ocrService,
                 _vocabularyBook,
-                ShowVocabularyBook);
+                ShowVocabularyBook,
+                ShowSettings,
+                () => _snapshot.Settings.LatexSendScreenshot);
             _selectionController.SetDisabledApplications(
                 _snapshot.Settings.DisabledApplications);
             _selectionController.Start();
@@ -78,7 +81,8 @@ public partial class App : System.Windows.Application
                 _snapshot.Settings.IsSelectionEnabled);
             _ocrController = new OcrCaptureController(
                 ocrService,
-                _selectionController);
+                _selectionController,
+                () => _snapshot.Settings.LatexSendScreenshot);
             _globalHotkey = new GlobalHotkeyService();
             _globalHotkey.Pressed += (_, _) =>
                 _ocrController.StartCapture();
@@ -259,9 +263,15 @@ public partial class App : System.Windows.Application
         }
         catch (Exception exception)
         {
-            _trayIcon?.ShowMessage(
-                "设置保存失败",
-                exception.Message);
+            // 原生 IO 文案是英文且带绝对路径，不能直接弹给用户。
+            var message = exception switch
+            {
+                StorageWriteRefusedException refused => refused.Message,
+                IOException or UnauthorizedAccessException =>
+                    "无法写入设置文件，请检查文件权限或磁盘是否可写。",
+                _ => "无法保存设置，请稍后重试。"
+            };
+            _trayIcon?.ShowMessage("设置保存失败", message);
         }
     }
 
@@ -293,6 +303,58 @@ public partial class App : System.Windows.Application
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// 下拉框关闭时拦下滚轮，并转交给外层滚动区。
+    /// WPF 的 ComboBox 在曾经获得键盘焦点后会一直响应滚轮换项，而设置页里
+    /// 「换项」并不是无害的：ProfileComboBox 会重建整个表单并取消进行中的连接
+    /// 测试，InstalledApplicationsComboBox 会把光标经过的程序直接写进软件禁用
+    /// 名单。用户在滚动页面时并不期望发生这些，而且每次换项都要重建表单，
+    /// 表现为明显卡顿。下拉展开时滚轮仍用于滚动列表。
+    /// </summary>
+    private void ComboBox_OnPreviewMouseWheel(
+        object sender,
+        System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ComboBox comboBox ||
+            comboBox.IsDropDownOpen)
+        {
+            return;
+        }
+
+        e.Handled = true;
+
+        // 预览事件被标记处理后，冒泡的 MouseWheel 不会再发出，滚动区因此收不到
+        // 这一次滚动。手动向上转发一次，页面才会跟着滚。
+        var forwarded = new System.Windows.Input.MouseWheelEventArgs(
+            e.MouseDevice,
+            e.Timestamp,
+            e.Delta)
+        {
+            RoutedEvent = System.Windows.UIElement.MouseWheelEvent
+        };
+        if (FindScrollableAncestor(comboBox) is { } ancestor)
+        {
+            ancestor.RaiseEvent(forwarded);
+        }
+    }
+
+    private static System.Windows.UIElement? FindScrollableAncestor(
+        System.Windows.DependencyObject element)
+    {
+        var current = System.Windows.Media.VisualTreeHelper.GetParent(element);
+        while (current is not null)
+        {
+            if (current is System.Windows.UIElement uiElement)
+            {
+                return uiElement;
+            }
+
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private void ExitApplication()

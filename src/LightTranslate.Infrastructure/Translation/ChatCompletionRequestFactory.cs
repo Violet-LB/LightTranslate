@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LightTranslate.Core.Text;
+using LightTranslate.Core.Translation;
 
 namespace LightTranslate.Infrastructure.Translation;
 
@@ -24,9 +25,7 @@ public static class ChatCompletionRequestFactory
                 new
                 {
                     role = "system",
-                    content = mode == TranslationMode.Word
-                        ? TranslationPrompts.WordSystemPrompt
-                        : TranslationPrompts.ParagraphSystemPrompt
+                    content = SelectSystemPrompt(mode)
                 },
                 new { role = "user", content = text }
             },
@@ -39,6 +38,106 @@ public static class ChatCompletionRequestFactory
             request["response_format"] = new { type = "json_object" };
         }
 
+        ApplyOptionalParameters(request, options);
+
+        if (maxTokens is not null)
+        {
+            request["max_tokens"] = maxTokens.Value;
+        }
+
+        return JsonSerializer.Serialize(request);
+    }
+
+    // LaTeX 转写不复用 CreateJson：它的原文可能为空（只发截图的公式卡片），
+    // 而 CreateJson 的 ThrowIfNullOrWhiteSpace 会直接抛。
+    public static string CreateLatexJson(
+        LatexConversionRequest latexRequest,
+        TranslationServiceOptions options,
+        bool stream)
+    {
+        ArgumentNullException.ThrowIfNull(latexRequest);
+        ArgumentNullException.ThrowIfNull(options);
+        if (latexRequest.IsEmpty)
+        {
+            throw new ArgumentException(
+                "LaTeX 请求必须包含文字或截图。",
+                nameof(latexRequest));
+        }
+
+        var request = new Dictionary<string, object?>
+        {
+            ["model"] = options.Model,
+            ["messages"] = new object[]
+            {
+                new
+                {
+                    role = "system",
+                    content = TranslationPrompts.LatexSystemPrompt
+                },
+                new
+                {
+                    role = "user",
+                    content = BuildLatexUserContent(latexRequest)
+                }
+            },
+            ["stream"] = stream,
+            ["temperature"] = options.Temperature
+        };
+
+        // 不加 response_format：要的是 Markdown 正文，不是 JSON。
+        ApplyOptionalParameters(request, options);
+        return JsonSerializer.Serialize(request);
+    }
+
+    // 枚举上的三元会在新增枚举值时静默走错分支，这里保持穷尽并显式抛错。
+    private static string SelectSystemPrompt(TranslationMode mode) =>
+        mode switch
+        {
+            TranslationMode.Word =>
+                TranslationPrompts.WordSystemPrompt,
+            TranslationMode.Paragraph =>
+                TranslationPrompts.ParagraphSystemPrompt,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(mode),
+                mode,
+                "不支持的翻译模式。")
+        };
+
+    // base64 必须在这里同步算完：卡片上的截图字节可能在请求在途时被清零，
+    // 惰性编码会读到一块全零数组。
+    private static object BuildLatexUserContent(
+        LatexConversionRequest latexRequest)
+    {
+        if (!latexRequest.HasImage)
+        {
+            return latexRequest.Text;
+        }
+
+        return new object[]
+        {
+            new
+            {
+                type = "text",
+                text = latexRequest.HasText
+                    ? latexRequest.Text
+                    : TranslationPrompts.LatexImageOnlyUserHint
+            },
+            new
+            {
+                type = "image_url",
+                image_url = new
+                {
+                    url = "data:image/png;base64,"
+                        + Convert.ToBase64String(latexRequest.Png.Span)
+                }
+            }
+        };
+    }
+
+    private static void ApplyOptionalParameters(
+        Dictionary<string, object?> request,
+        TranslationServiceOptions options)
+    {
         if (options.ThinkingMode != ThinkingMode.ProviderDefault)
         {
             request["thinking"] = new
@@ -68,12 +167,5 @@ public static class ChatCompletionRequestFactory
                         "Unsupported reasoning effort.")
                 };
         }
-
-        if (maxTokens is not null)
-        {
-            request["max_tokens"] = maxTokens.Value;
-        }
-
-        return JsonSerializer.Serialize(request);
     }
 }

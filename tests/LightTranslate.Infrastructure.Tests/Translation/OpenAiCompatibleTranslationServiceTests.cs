@@ -195,6 +195,124 @@ public sealed class OpenAiCompatibleTranslationServiceTests
         Assert.Equal("server-model", result.ResponseModel);
     }
 
+    [Fact]
+    public async Task ConvertToLatexAsync_ReturnsNormalizedContent()
+    {
+        using var client = CreateClient((_, _) =>
+            Task.FromResult(JsonResponse(
+                "```latex\n质能关系为 $E = mc^2$。\n```")));
+        var service = new OpenAiCompatibleTranslationService(client);
+
+        var latex = await service.ConvertToLatexAsync(
+            new LatexConversionRequest { Text = "E = mc^2" },
+            CreateOptions(),
+            CancellationToken.None);
+
+        // 模型经常无视提示词加上代码围栏，这里必须兜住。
+        Assert.Equal("质能关系为 $E = mc^2$。", latex);
+    }
+
+    [Fact]
+    public async Task ConvertToLatexAsync_RequestsNonStreamingJson()
+    {
+        string? body = null;
+        using var client = CreateClient(async (request, _) =>
+        {
+            body = await request.Content!.ReadAsStringAsync();
+            return JsonResponse("$x^2$");
+        });
+        var service = new OpenAiCompatibleTranslationService(client);
+
+        await service.ConvertToLatexAsync(
+            new LatexConversionRequest { Text = "x^2" },
+            CreateOptions(),
+            CancellationToken.None);
+
+        using var document = JsonDocument.Parse(body!);
+        Assert.False(
+            document.RootElement.GetProperty("stream").GetBoolean());
+        Assert.False(
+            document.RootElement.TryGetProperty(
+                "response_format",
+                out _));
+    }
+
+    [Fact]
+    public async Task ConvertToLatexAsync_ThrowsEmptyResponseWhenContentMissing()
+    {
+        using var client = CreateClient((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"model":"test-model","choices":[]}""",
+                    Encoding.UTF8,
+                    "application/json")
+            }));
+        var service = new OpenAiCompatibleTranslationService(client);
+
+        var exception = await Assert.ThrowsAsync<TranslationException>(
+            () => service.ConvertToLatexAsync(
+                new LatexConversionRequest { Text = "x^2" },
+                CreateOptions(),
+                CancellationToken.None));
+
+        Assert.Equal(
+            TranslationFailureKind.EmptyResponse,
+            exception.Kind);
+    }
+
+    [Fact]
+    public async Task ConvertToLatexAsync_ThrowsNotConfiguredWhenApiKeyMissing()
+    {
+        using var client = CreateClient((_, _) =>
+            Task.FromResult(JsonResponse("$x^2$")));
+        var service = new OpenAiCompatibleTranslationService(client);
+
+        var exception = await Assert.ThrowsAsync<TranslationException>(
+            () => service.ConvertToLatexAsync(
+                new LatexConversionRequest { Text = "x^2" },
+                new TranslationServiceOptions
+                {
+                    BaseUrl = "https://example.test/v1",
+                    Model = "test-model"
+                },
+                CancellationToken.None));
+
+        Assert.Equal(TranslationFailureKind.NotConfigured, exception.Kind);
+    }
+
+    [Fact]
+    public async Task ConvertToLatexAsync_WithImage_UsesImageRejectionMessage()
+    {
+        using var client = CreateClient((_, _) =>
+            Task.FromResult(new HttpResponseMessage(
+                HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent(
+                    """{"error":{"message":"no such field"}}""")
+            }));
+        var service = new OpenAiCompatibleTranslationService(client);
+
+        var exception = await Assert.ThrowsAsync<TranslationException>(
+            () => service.ConvertToLatexAsync(
+                new LatexConversionRequest
+                {
+                    Text = "x^2",
+                    Png = new byte[] { 1, 2, 3 }
+                },
+                CreateOptions(),
+                CancellationToken.None));
+
+        // 默认文案「翻译服务拒绝了请求」看不出是模型不支持图片。
+        Assert.Contains(
+            "图片",
+            exception.UserMessage,
+            StringComparison.Ordinal);
+        Assert.NotEqual(
+            "翻译服务拒绝了请求，请检查设置。",
+            exception.UserMessage);
+    }
+
     private static TranslationServiceOptions CreateOptions() =>
         new()
         {

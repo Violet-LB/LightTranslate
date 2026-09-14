@@ -10,6 +10,7 @@ using LightTranslate.Core.Selection;
 using LightTranslate.Core.Translation;
 using LightTranslate.Infrastructure.Selection;
 using LightTranslate.Infrastructure.Settings;
+using LightTranslate.Infrastructure.Storage;
 using LightTranslate.Infrastructure.Translation;
 
 namespace LightTranslate.App;
@@ -72,7 +73,46 @@ public partial class MainWindow : Window
 
         InitializeComponent();
         PopulateFields();
+        ShowRecoveryNotice();
         Closed += OnClosed;
+    }
+
+    // A recovered settings file shows up as "everything went back to default",
+    // which reads as user error unless the window says what actually happened
+    // and where the original was preserved.
+    private void ShowRecoveryNotice()
+    {
+        var messages = new List<string>();
+        if (_settingsRepository.IsWriteRefused)
+        {
+            messages.Add(
+                "设置文件当前无法读取（可能正被其他程序占用）。为避免覆盖原有数据，"
+                + "本次运行不会保存任何设置改动；请关闭占用该文件的程序后重新启动轻译。");
+        }
+        else if (_settingsRepository.RecoveredFromUnreadableFile)
+        {
+            messages.Add(string.IsNullOrWhiteSpace(
+                    _settingsRepository.LastBackupPath)
+                ? "设置文件无法读取，已改用默认设置。"
+                : $"设置文件无法读取，原文件已备份到：{_settingsRepository.LastBackupPath}");
+        }
+
+        if (_settingsRepository.HasUnreadableCredential)
+        {
+            messages.Add(
+                "已保存的 API Key 无法解密，请重新填写后再保存。"
+                + "在您重新填写之前，原有凭据文件不会被覆盖。");
+        }
+
+        if (messages.Count == 0)
+        {
+            return;
+        }
+
+        RecoveryBannerText.Text = string.Join(
+            Environment.NewLine,
+            messages);
+        RecoveryBanner.Visibility = Visibility.Visible;
     }
 
     public event EventHandler<SettingsSnapshot>? SettingsSaved;
@@ -130,6 +170,8 @@ public partial class MainWindow : Window
                 ? "SuccessSoftBrush"
                 : "DangerSoftBrush");
         OcrStatusBorder.BorderBrush = OcrStatusBorder.Background;
+        LatexScreenshotCheckBox.IsChecked =
+            _snapshot.Settings.LatexSendScreenshot;
         FollowThemeCheckBox.IsChecked =
             _snapshot.Settings.FollowSystemTheme;
 
@@ -476,6 +518,8 @@ public partial class MainWindow : Window
                     SelectionAppPolicy.ParseEntries(
                         DisabledApplicationsBox.Text),
                 OcrHotkey = hotkey!.DisplayText,
+                LatexSendScreenshot =
+                    LatexScreenshotCheckBox.IsChecked == true,
                 FollowSystemTheme =
                     FollowThemeCheckBox.IsChecked == true,
                 StartWithWindows =
@@ -489,30 +533,63 @@ public partial class MainWindow : Window
                     profile => profile.ApiKey.Trim(),
                     StringComparer.Ordinal));
 
-            _startupRegistration.SetEnabled(
-                settings.StartWithWindows,
-                Environment.ProcessPath ??
-                Process.GetCurrentProcess().MainModule?.FileName ??
-                throw new InvalidOperationException(
-                    "无法确定应用程序路径。"),
-                System.Reflection.Assembly
-                    .GetEntryAssembly()?.Location);
-            await _settingsRepository.SaveAsync(updated);
+            // Persist before touching the registry. Writing the Run key first
+            // meant a storage failure left the registry changed while the
+            // settings file still held the old value, and the user was told
+            // the startup entry was the problem.
+            try
+            {
+                await _settingsRepository.SaveAsync(updated);
+            }
+            catch (StorageWriteRefusedException refused)
+            {
+                SaveStatusText.Text = refused.Message;
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                SaveStatusText.Text =
+                    "无法写入设置文件，请检查文件权限或磁盘是否可写。";
+                return;
+            }
+            catch (IOException)
+            {
+                SaveStatusText.Text = "无法保存设置，请稍后重试。";
+                return;
+            }
+
             _snapshot = updated;
             SettingsSaved?.Invoke(this, updated);
+
+            try
+            {
+                _startupRegistration.SetEnabled(
+                    settings.StartWithWindows,
+                    Environment.ProcessPath ??
+                    Process.GetCurrentProcess().MainModule?.FileName ??
+                    throw new InvalidOperationException(
+                        "无法确定应用程序路径。"),
+                    System.Reflection.Assembly
+                        .GetEntryAssembly()?.Location);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                SaveStatusText.Text =
+                    "设置已保存，但无法修改开机启动设置，请检查系统权限。";
+                return;
+            }
+            catch (IOException)
+            {
+                SaveStatusText.Text =
+                    "设置已保存，但无法修改开机启动设置，请稍后重试。";
+                return;
+            }
+
             Close();
         }
         catch (ArgumentException exception)
         {
             SaveStatusText.Text = exception.Message;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            SaveStatusText.Text = "无法修改开机启动设置，请检查系统权限。";
-        }
-        catch (IOException)
-        {
-            SaveStatusText.Text = "无法保存设置，请稍后重试。";
         }
         catch (Exception)
         {

@@ -20,7 +20,7 @@ internal sealed class ScreenCaptureService
         if (width < 5 || height < 5)
         {
             throw new OcrException(
-                OcrFailureKind.NoEnglishText,
+                OcrFailureKind.CaptureTooSmall,
                 "框选范围太小。");
         }
 

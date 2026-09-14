@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$InstallerPath
 )
@@ -16,8 +16,19 @@ $applicationProcess = $null
 $uninstallerPath = Join-Path $validationDirectory 'unins000.exe'
 
 if ([string]::IsNullOrWhiteSpace($InstallerPath)) {
-    $InstallerPath = Join-Path $artifactsRoot `
-        'installer\LightTranslate-Setup-1.2.3-x64.exe'
+    # 取最近生成的安装包，避免把版本号硬编码在这里而与 csproj 脱节。
+    $installerDirectory = Join-Path $artifactsRoot 'installer'
+    $candidate = Get-ChildItem -LiteralPath $installerDirectory `
+        -Filter 'LightTranslate-Setup-*-x64.exe' `
+        -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+    if ($null -eq $candidate) {
+        throw "No installer was found in $installerDirectory. Run scripts\build-release.ps1 first."
+    }
+
+    $InstallerPath = $candidate.FullName
+    Write-Host "Testing installer: $InstallerPath"
 }
 
 $InstallerPath = [System.IO.Path]::GetFullPath($InstallerPath)

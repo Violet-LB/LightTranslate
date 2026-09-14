@@ -74,6 +74,31 @@ public sealed class FallbackOcrServiceTests
     }
 
     [Fact]
+    public async Task RecognizeAsync_DoesNotRerunTesseractForResultWithoutEnglish()
+    {
+        var windows = new FakeEngine(
+            OcrEngineKind.WindowsMediaOcr,
+            isAvailable: true,
+            "12345");
+        var tesseract = new FakeEngine(
+            OcrEngineKind.Tesseract,
+            isAvailable: true,
+            "Fallback text");
+        using var service = new FallbackOcrService(windows, tesseract);
+        using var image = new OcrImage([1], 1, 1);
+
+        var exception = await Assert.ThrowsAsync<OcrException>(
+            () => service.RecognizeAsync(
+                image,
+                CancellationToken.None));
+
+        // 「识别成功但没有英文」是对图像内容的判断，不是引擎故障。把它当成
+        // 引擎失败会白跑一遍 Tesseract，并在两个引擎都无所得时误报「引擎不可用」。
+        Assert.Equal(OcrFailureKind.NoEnglishText, exception.Kind);
+        Assert.Equal(0, tesseract.CallCount);
+    }
+
+    [Fact]
     public async Task RecognizeAsync_ReportsUnavailableWhenNoEngineExists()
     {
         using var service = new FallbackOcrService(
