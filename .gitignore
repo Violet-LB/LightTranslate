@@ -11,6 +11,9 @@ artifacts/
 TestResults/
 tmp/
 
+# 外部 AI 工具留下的索引与调研资料，不属于产品代码
+WindFalcon/
+
 # IDE and user state
 .vs/
 .vscode/
