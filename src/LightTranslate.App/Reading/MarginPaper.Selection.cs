@@ -65,6 +65,7 @@ public partial class MarginPaper
 
     internal bool CancelSelection()
     {
+        if (_panStart.HasValue) { EndPan(); return true; }
         if (!_press && !_clickDelay.IsEnabled && TextSelection==null) return false;
         CancelGesture();
         ClearTextSelection();
@@ -227,7 +228,8 @@ public partial class MarginPaper
         static double Step(double value,double low,double high) =>
             Math.Clamp((value<low ? value-low : value>high ? value-high : 0)*.55,-22,22);
         var dy=Step(at.Y,12,height-12);
-        var dx=Step(at.X,_leftWidth+8,width-_rightWidth-8);
+        var (left, right) = VisiblePaperX();
+        var dx = Step(at.X, left + 8, right - 8);
         if (dy==0 && dx==0) return;
         if (dy!=0) Viewport.ScrollToVerticalOffset(Math.Clamp(Viewport.VerticalOffset+dy,
             Math.Min(PageTop,Viewport.VerticalOffset),
@@ -345,8 +347,11 @@ public partial class MarginPaper
         var right=origin.X+box.Right;
         var top=origin.Y+box.Top;
         var bottom=origin.Y+box.Bottom;
-        var minX=_leftWidth+4;
-        var maxX=Viewport.ViewportWidth-_rightWidth-4;
+        var (paperLeft, paperRight) = VisiblePaperX();
+        var leftRoom = paperLeft;
+        var rightRoom = Viewport.ViewportWidth - paperRight;
+        var minX = paperLeft + 4;
+        var maxX = paperRight - 4;
         var height=Viewport.ViewportHeight;
         if (bottom<0 || top>height || right<minX || left>maxX || maxX-minX<60 || height<55)
         { TextTools.Visibility=Visibility.Collapsed; return; }
@@ -367,15 +372,15 @@ public partial class MarginPaper
             y=Math.Clamp(origin.Y+end.Top,3,Math.Max(3,height-size.Height-3));
             if (right+7+size.Width<maxX) x=right+7;
             else if (left-7-size.Width>minX) x=left-7-size.Width;
-            else if (_rightWidth>=_leftWidth && _rightWidth>150)
+            else if (rightRoom >= leftRoom && rightRoom > 150)
             {
-                TextTools.MaxWidth=_rightWidth-14;
+                TextTools.MaxWidth = rightRoom - 14;
                 x=maxX+10;
                 y=6;
             }
-            else if (_leftWidth>150)
+            else if (leftRoom > 150)
             {
-                TextTools.MaxWidth=_leftWidth-14;
+                TextTools.MaxWidth = leftRoom - 14;
                 x=6;
                 y=6;
             }

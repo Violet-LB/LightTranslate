@@ -30,9 +30,9 @@
                     <Path Style="{StaticResource Glyph}" Data="{StaticResource IArrow}" Width="14" Height="14"/>
                 </Button>
                 <Border Style="{StaticResource VRule}" Margin="7,0"/>
-                <Button x:Name="Smaller" Style="{StaticResource SideAction}" Content="−" MinWidth="27" Click="Zoom_Click" Tag="Less" ToolTip="缩小 PDF  Ctrl+滚轮"/>
+                <Button x:Name="Smaller" Style="{StaticResource SideAction}" Content="−" MinWidth="27" Click="Zoom_Click" Tag="Less" ToolTip="缩小 PDF · Shift+滚轮横向移动"/>
                 <Button x:Name="Zoom" Style="{StaticResource SideAction}" Content="适宽" Click="Zoom_Click" Tag="Width" ToolTip="恢复适宽"/>
-                <Button x:Name="Bigger" Style="{StaticResource SideAction}" Content="+" MinWidth="27" Click="Zoom_Click" Tag="More" ToolTip="放大 PDF  Ctrl+滚轮"/>
+                <Button x:Name="Bigger" Style="{StaticResource SideAction}" Content="+" MinWidth="27" Click="Zoom_Click" Tag="More" ToolTip="放大 PDF · Ctrl+滚轮围绕光标缩放，按住空格拖动平移"/>
                 <Button x:Name="FitPage" Style="{StaticResource SideAction}" Content="整页" Click="Zoom_Click" Tag="Page"/>
                 <Border Style="{StaticResource VRule}" Margin="8,0"/>
                 <ComboBox x:Name="LayoutMode" SelectionChanged="LayoutChanged" VerticalAlignment="Center" MinHeight="28" Padding="6,3" Width="103" Margin="0,0,5,0" FontSize="12" ToolTip="选择译注出现在哪一侧，自动模式会根据原文所在的栏和窗口宽度排放" AutomationProperties.Name="译注位置">

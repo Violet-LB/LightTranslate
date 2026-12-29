@@ -102,11 +102,11 @@ public partial class MarginPaper : UserControl
     {
         InitializeComponent();
         ConnectTextSelection();
+        ConnectPanning();
         Viewport.ScrollChanged += (_,e) =>
         {
-            if (e.OriginalSource!=Viewport) return;
+            if (e.OriginalSource!=Viewport || _zooming) return;
             if (e.VerticalChange!=0) FollowScroll();
-            if (e.HorizontalChange!=0) ArrangeNotes();
             if (e.HorizontalChange!=0 || e.VerticalChange!=0)
             {
                 CapturePosition();
@@ -121,8 +121,8 @@ public partial class MarginPaper : UserControl
             Viewport.ViewportHeight<=0 || Viewport.ViewportWidth<=0)
             return _lastPosition?.Page==CurrentPage ? _lastPosition : null;
         var pos=Paper.TranslatePoint(new Point(),Viewport);
-        var unobscured=(_leftWidth+Viewport.ViewportWidth-_rightWidth)*.5;
-        var center=Viewport.ScrollableWidth<1 ? .5 : Math.Clamp((unobscured-pos.X)/Paper.Width,0,1);
+        var center=Viewport.ScrollableWidth<1 ? .5 :
+            Math.Clamp((Viewport.ViewportWidth*.5-pos.X)/Paper.Width,0,1);
         var line=Math.Max(0,(Viewport.ViewportHeight*.4-pos.Y)/Paper.Height);
         return _lastPosition=new(CurrentPage,_scale,_whole,center,line);
     }
@@ -155,6 +155,7 @@ public partial class MarginPaper : UserControl
 
     internal void Reset()
     {
+        EndPan();
         ResetStrip();
         _book=null;
         _page=null;
@@ -302,7 +303,7 @@ public partial class MarginPaper : UserControl
     private void VisibilityChanged(object sender,DependencyPropertyChangedEventArgs e)
     {
         if(IsVisible) Fit();
-        else { CancelGesture(); ClearTextSelection(); }
+        else { EndPan(); CancelGesture(); ClearTextSelection(); }
     }
     private void ViewportChanged(object sender,SizeChangedEventArgs e)
     {
@@ -345,6 +346,15 @@ public partial class MarginPaper : UserControl
         var available=Math.Max(333,width-_leftWidth-_rightWidth);
         var paperW=available*_scale;
         if(_whole) paperW=Math.Min(available,Math.Max(150,Viewport.ActualHeight-37)*page.Width/page.Height);
+        // 适宽时的纸面是缩放基准。放大优先使用页边留白，手动设置的边栏宽度保持不变。
+        if (paperW > available && _preferred == 0)
+        {
+            var spare = Math.Max(0, width - paperW);
+            _lane = Math.Clamp(spare / (_two ? 2 : 1), Math.Min(min, _lane), _lane);
+            var empty = _two ? 0 : Math.Max(0, spare - _lane);
+            _leftWidth = _two || SingleLeft ? _lane : empty;
+            _rightWidth = _two || !SingleLeft ? _lane : empty;
+        }
         var paperH=paperW*page.Height/page.Width;
         if (Math.Abs(Paper.Width-(paperW+2))>.5) _previewTop=null;
         Paper.Width=paperW+2;Paper.Height=paperH+2;
@@ -365,6 +375,8 @@ public partial class MarginPaper : UserControl
             : Math.Clamp(Viewport.ActualHeight*.48,205,540);
         Welcome.Width=_lane-48;
         var room=ActualWidth-MarginTools.Margin.Right;
+        Instructions.Text = _scale > 1 && Sheet.Width + Strip.Margin.Left + Strip.Margin.Right > Viewport.ViewportWidth
+            ? "空格拖动或中键拖动平移 · Shift+滚轮横移" : SelectionHelp;
         Instructions.Visibility=Show(room>986);
         OpenAll.Visibility=Show(room>820 && _items.Count>1);
         FitPage.Visibility=Show(room>707);
@@ -456,20 +468,23 @@ public partial class MarginPaper : UserControl
         _placing=true;
         try
         {
-            var shift=Viewport.HorizontalOffset;
-            var l=_leftWidth+shift;
-            var r=Math.Min(_leftWidth+Paper.Width,Math.Max(l+155,Viewport.ActualWidth-42-_rightWidth+shift));
-            LeftPaperLane.Width=_leftWidth+1; SidePaper.Width=_rightWidth+2;
-            Place(LeftPaperLane,shift,0); Place(LeftSplitter,l-3,0);
-            Place(SidePaper,r,0);Place(Splitter,r-3,0);
-            Place(Welcome,_two || !SingleLeft ? r+23:shift+22,50);
+            // 侧栏、连线和卡片全部使用纸面坐标，横向移动时和 PDF 一起滚动。
+            var l = Canvas.GetLeft(Paper);
+            var r = l + Paper.Width;
+            LeftPaperLane.Width = _leftWidth;
+            SidePaper.Width = _rightWidth;
+            Place(LeftPaperLane, 0, 0);
+            Place(LeftSplitter, l - 3, 0);
+            Place(SidePaper, r, 0);
+            Place(Splitter, r - 3, 0);
+            Place(Welcome, _two || !SingleLeft ? r + 23 : 22, 50);
             var height = Paper.Height;
             Boxes.Children.Clear(); Threads.Children.Clear(); Numbers.Children.Clear();
             foreach(var onLeft in new[]{true,false})
             {
                 var indices=Enumerable.Range(0,_items.Count).Where(i=>LeftSide(_items[i])==onLeft).ToArray();
                 if(indices.Length==0)continue;
-                var x=onLeft ? shift+9 : r+17;
+                var x = onLeft ? 9 : r + 17;
                 var placements=new List<MarginPlacement>();
                 var chosen=-1;
                 for(var k=0;k<indices.Length;k++)
@@ -596,8 +611,7 @@ public partial class MarginPaper : UserControl
             var top=Canvas.GetTop(Note);
             if (center || top < LocalOffset-14 || top+66>LocalOffset+Viewport.ViewportHeight)
                 Viewport.ScrollToVerticalOffset(PageTop+(top < Viewport.ViewportHeight*.43 ? 0 : Math.Max(0,top-Math.Max(9,(Viewport.ViewportHeight-Note.DesiredSize.Height)*.23))));
-            if (center && _scale>1)
-                Viewport.ScrollToHorizontalOffset(Math.Max(0,current.Bounds.CenterX*_sx - (Viewport.ViewportWidth-_rightWidth-_leftWidth)/2));
+            RevealNoteHorizontally(current,center);
         },System.Windows.Threading.DispatcherPriority.Loaded);
     }
     private ScreenRect ToView(ScreenRect rect)=>new(rect.X*_sx,rect.Y*_sy,rect.Width*_sx,rect.Height*_sy);
@@ -659,28 +673,18 @@ public partial class MarginPaper : UserControl
     {
         if(sender is FrameworkElement {Tag:string tag}) ZoomTo(tag);
     }
-    internal void ZoomTo(string tag)
-    {
-        _positionRevision++;
-        // 连续缩放时 ScrollViewer 可能仍在等待上一帧的布局，先结算偏移再取页内比例。
-        Viewport.UpdateLayout();
-        var position=LocalOffset/Math.Max(1,double.IsFinite(Paper.Height)?Paper.Height:1);
-        _whole=tag=="Page";
-        _scale=tag is "Page" or "Width"?1:Math.Clamp(_scale+(tag=="More"?.20:-.20),.60,2.40);
-        Fit();
-        if(double.IsFinite(position)) Viewport.ScrollToVerticalOffset(PageTop+(_whole?0:position*Paper.Height));
-        Viewport.UpdateLayout();
-        CapturePosition();
-        PositionChanged?.Invoke();
-    }
     private void Wheel(object sender,MouseWheelEventArgs e)
     {
-        if(Keyboard.Modifiers==ModifierKeys.Control)
+        if (Keyboard.Modifiers==ModifierKeys.Control)
         {
-            ZoomTo(e.Delta>0?"More":"Less");e.Handled=true;
-            return;
+            ZoomTo(e.Delta>0?"More":"Less",e.GetPosition(Viewport));
+            e.Handled=true;
         }
-        // 普通滚轮与触控板使用 ScrollViewer 的连续偏移，跨页时不清空视口。
+        else if (Keyboard.Modifiers==ModifierKeys.Shift && Viewport.ScrollableWidth>0 && !Note.IsMouseOver)
+        {
+            ScrollAcross(-e.Delta*.75);
+            e.Handled=true;
+        }
     }
     private void PageKey(object sender,KeyEventArgs e)
     {

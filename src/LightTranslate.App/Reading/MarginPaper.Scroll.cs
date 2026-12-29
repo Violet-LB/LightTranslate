@@ -41,7 +41,7 @@ public partial class MarginPaper
         var n=_book.PageCount;
         if (_stripWidth!=width || _fitHeight!=fit || _starts.Length!=n)
         {
-            var keep=_starts.Length==n && !_following;
+            var keep=_starts.Length==n && !_following && !_zooming;
             var oldTop=PageTop;
             var fraction=keep ? LocalOffset/Math.Max(1,_heights[CurrentPage-1]) : 0;
             _stripWidth=width;
@@ -216,7 +216,6 @@ public partial class MarginPaper
             if (_frames.GetValueOrDefault(number)!=load || CurrentPage!=number) return;
             Original.Source=frame.Image;
             ActivateTextLayer(frame.Text);
-            Instructions.Text=SelectionHelp;
             Loading.Text=Original.Source==null ? "原页无法显示。可切回段落阅读。" : "";
             Fit();
             _=PreloadAsync(number+1);
