@@ -282,7 +282,7 @@ public partial class ReadingWindow
 
     private async Task<bool> ResumeExistingAsync(string path, CancellationToken token)
     {
-        if (Library is null || Library.Paused || path == TeachingPdf) return false;
+        if (Library is null || Library.Paused || path == TeachingPdf || path == MethodExample.PathName) return false;
         var list = await Task.Run(Library.List, token);
         var same = list.Where(x => !x.Archived && !x.IsNotebook && x.Digest.Length > 0 &&
             string.Equals(path, x.Location, StringComparison.OrdinalIgnoreCase)).ToArray();

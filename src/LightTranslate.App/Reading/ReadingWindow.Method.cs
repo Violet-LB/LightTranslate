@@ -20,6 +20,13 @@ public partial class ReadingWindow
         Methods.NotebookRequested += async entry => await OpenPadAsync(entry);
     }
 
+    internal async Task ShowMethodExampleAsync()
+    {
+        var prior = _snapshot;
+        await OpenAsync(MethodExample.PathName);
+        if (prior != _snapshot && SourcePath == MethodExample.PathName) await OpenMethodAsync();
+    }
+
     private async void Method_Click(object sender, RoutedEventArgs e) => await OpenMethodAsync();
 
     internal async Task OpenMethodAsync()

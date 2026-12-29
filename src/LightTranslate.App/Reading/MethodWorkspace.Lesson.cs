@@ -97,7 +97,7 @@ public partial class MethodWorkspace
             button.b.Style = (Style)FindResource(button.i == _index ? "Action" : "Soft");
         Route.Text = Testing ? "复述练习" : Lesson.Generated
             ? Lesson.WithImage ? "看图讲解 · 模型生成" : "中文讲解 · 模型生成"
-            : "本机导读 · 原文线索";
+            : Lesson.Teaching ? "教学讲稿 · 本机预置" : "本机导读 · 原文线索";
         StepTitle.Text = item?.Title ?? "对着图完整讲一遍";
         if (item == null && _original == null) StepTitle.Text = "用自己的话串起来";
         Question.Text = item?.Question ?? "动机是什么？输入怎么变成输出？哪项证据最能支持这个方法？";
@@ -111,7 +111,7 @@ public partial class MethodWorkspace
         Response.Visibility = Show(!Hidden);
         var answer = item?.Answer ?? (Lesson.Talk.Length > 0 ? Lesson.Talk : string.Join("\n\n",
             Lesson.Steps.Select(s => s.Title + "　" + (s.Answer.Length > 0 ? s.Answer : s.Quote))));
-        if (_index == 0 && Lesson.Generated && Lesson.Overview.Length > 0)
+        if (_index == 0 && (Lesson.Generated || Lesson.Teaching) && Lesson.Overview.Length > 0)
             answer = Lesson.Overview + "\n\n" + answer;
         Answer.Text = Hidden ? "" : answer;
         Answer.Visibility = Show(Answer.Text.Length > 0);
@@ -121,7 +121,7 @@ public partial class MethodWorkspace
         if (Lesson.Generated && item != null && item.Source == null)
             info.Add("未核对到对应原句。请对照原图和方法正文。");
         if (item == null && Lesson.Caution.Length > 0) info.Add("待核对　" + Lesson.Caution);
-        if (item == null && !Lesson.Generated) info.Add("以上是阅读线索，串讲时请区分论文事实和个人理解。");
+        if (item == null && !Lesson.Generated && !Lesson.Teaching) info.Add("以上是阅读线索，串讲时请区分论文事实和个人理解。");
         Caution.Text = string.Join("\n", info);
         Caution.Visibility = Show(info.Count > 0);
         Previous.IsEnabled = _index > 0;

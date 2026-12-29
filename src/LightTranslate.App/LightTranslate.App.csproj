@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <Content Include="..\..\assets\examples\Method-example.pdf"
+             Link="examples\Method-example.pdf"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\assets\examples\Recall-example.pdf"
              Link="examples\Recall-example.pdf"
              CopyToOutputDirectory="PreserveNewest"

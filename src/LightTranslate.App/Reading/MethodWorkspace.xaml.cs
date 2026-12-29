@@ -161,7 +161,8 @@ public partial class MethodWorkspace : UserControl
             _warning = result.Warning;
             Guide = result.Guide;
             var archive = _book?.Archive(Guide);
-            Lesson = _lessons.GetValueOrDefault(GroupKey) ?? archive?.Restore(Guide) ?? Guide.Local;
+            var demo = _paper.Layout.SourcePath == MethodExample.PathName ? MethodExample.Read(Guide) : null;
+            Lesson = _lessons.GetValueOrDefault(GroupKey) ?? archive?.Restore(Guide) ?? demo ?? Guide.Local;
             if (result.Bitmap != null)
             {
                 var name = $"{choice.Figure?.Label}　·　第 {choice.Figure?.Page} 页";
@@ -173,7 +174,8 @@ public partial class MethodWorkspace : UserControl
             Loading.Text = "";
             Right.Visibility = Visibility.Visible;
             Gather.IsEnabled = Export.IsEnabled = true;
-            ServiceStatus.Text = Lesson.Generated ? "已恢复讲解并重新比对原句，未重新发送。" : "本机导读未联网。可根据所列片段生成讲解。";
+            ServiceStatus.Text = Lesson.Generated ? "已恢复讲解并重新比对原句，未重新发送。" :
+                Lesson.Teaching ? "内置教学讲稿 · 未联网。可点击图中各个模块。" : "本机导读未联网。可根据所列片段生成讲解。";
             FocusQuestion.Clear();
             ChangeLesson();
             if (Lesson.Generated && archive is { LastTitle.Length: > 0 })

@@ -86,7 +86,8 @@ public sealed class MethodNotebook
             Insert(entries, guide, new NoteItem
             {
                 Kind = NoteElement.Text,
-                Title = lesson.Generated ? "中文串讲 · 模型生成，需核对" : "方法导读 · 原文线索",
+                Title = lesson.Generated ? "中文串讲 · 模型生成，需核对" :
+                    lesson.Teaching ? "方法导读 · 教学讲稿" : "方法导读 · 原文线索",
                 Body = body,
                 MethodSlot = slot,
                 Paper = _paper,

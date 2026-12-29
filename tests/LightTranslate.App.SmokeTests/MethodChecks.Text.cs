@@ -1,4 +1,5 @@
 using System.IO;
+using LightTranslate.App;
 using LightTranslate.Core.Reading;
 using LightTranslate.Infrastructure.Reading;
 
@@ -40,6 +41,54 @@ internal static partial class MethodChecks
             check(record.Items.Any(i => i.Image is { Length: > 0 }) &&
                 record.Items.Any(i => i.Ink != null && i.Body.Contains("候选是什么") && i.Quote.Contains("查询文本")),
                 "片段笔记独立保存阅读路线和个人讲法");
+        }
+        finally { w.CloseForExit(); pump(); }
+    }
+
+    private static void Embedded(Action<bool, string> check, Action pump)
+    {
+        var library = new StudyLibrary(Path.Combine(Output, "teaching-" + Guid.NewGuid().ToString("N")));
+        var model = new Tutor();
+        var w = Reader(library, model, () => new());
+        try
+        {
+            Show(w, pump);
+            var open = w.ShowMethodExampleAsync();
+            Wait(() => open.IsCompleted, pump);
+            open.GetAwaiter().GetResult();
+            var g = w.Methods;
+            check(g.Ready && g.Lesson is { Teaching: true } && g.Lesson.Steps.All(s => s.Source != null) &&
+                model.Calls == 0, "安装包自带示例可离线串讲，每步都能找到对应原句");
+            g.Go(2);
+            g.Memo.Text = "两个检索器的分数不在同一尺度上，不能直接相加。名次融合先决定读哪些段落，重排再决定先读哪一段。";
+            Wait(() => g.SavedNotebook != null && g.SaveStatus.Text.Contains("已存入"), pump);
+            w.UpdateLayout();
+            pump();
+            ReadingWorkspaceChecks.Capture(w, "method-teaching");
+            Click(g.Pen, pump);
+            DrawExample(g.Ink);
+            pump();
+            ReadingWorkspaceChecks.Capture(w, "method-teaching-ink");
+            Click(g.Ink.Done, pump);
+            g.Go(4);
+            g.Memo.Text = "两条检索路径都没找到的相关段落，重排器无法补回来。要分别比较召回率和排序质量。";
+            var file = Path.Combine(Output, "method-example.feishu.docx");
+            var export = g.ExportAsync(file);
+            Wait(() => export.IsCompleted, pump);
+            export.GetAwaiter().GetResult();
+            var pdf = NotebookExport.WriteResearchAsync(Path.Combine(Output, "method-example.pdf"), g.Notes!, false, default);
+            Wait(() => pdf.IsCompleted, pump);
+            pdf.GetAwaiter().GetResult();
+            check(File.Exists(file) && g.Notes!.Items.Count(i => i.Ink != null) == 1, "内置方法图连同个人手写导出");
+            Click(g.Gather, pump);
+            Wait(() => System.Windows.Application.Current.Windows.OfType<NotebookWindow>().Any(n => n.IsVisible), pump);
+            var detached = System.Windows.Application.Current.Windows.OfType<NotebookWindow>().Single(n => n.IsVisible);
+            try
+            {
+                check(detached.Book.Items.Any(i => i.Ink != null) && detached.Book.Items.Any(i => i.Image != null) &&
+                    detached.Book.Items.Any(i => i.Body.Contains("不在同一尺度")), "从导读整理到独立笔记后图文笔迹完整");
+            }
+            finally { detached.CloseForExit(); pump(); }
         }
         finally { w.CloseForExit(); pump(); }
     }

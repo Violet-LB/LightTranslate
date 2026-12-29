@@ -89,6 +89,7 @@ public partial class ReadingWindow
         }
         Tool("研读双峰曲面公式", "", "IChart", "科研 高斯函数 图示 数学 示例", "SurfaceExample");
         Tool("试读双语示例", "", "IBook", "示例 数据 核对", "Example");
+        Tool("试读方法图导读", "", "IPicture", "方法导读 复述 教学 手写 原图 框架图", "MethodExample");
         Tool("试写原页笔记", "", "IPageEdit", "示例 图表 公式 单字", "NoteExample");
         Actions.Open();
     }

@@ -182,6 +182,7 @@ public partial class ReadingWindow : Window
             case "Example":
                 if (CanReplace()) LoadSnapshot(ReadingSnapshot.Example());
                 break;
+            case "MethodExample": await ShowMethodExampleAsync(); break;
             case "NoteExample":
                 var example = Path.Combine(AppContext.BaseDirectory, "examples", "Recall-example.pdf");
                 var previous = _snapshot;
@@ -292,7 +293,8 @@ public partial class ReadingWindow : Window
         _libraryStatus = "";
         _session = Library is null ? null : new StudySession(Library,initialTopic:Home.Shelf.IsVisible ? Home.Shelf.ImportTopic : "");
         _tracked = !snapshot.IsExample && snapshot.Layout.SourcePath.Length > 0 &&
-            !string.Equals(snapshot.Layout.SourcePath, TeachingPdf, StringComparison.OrdinalIgnoreCase);
+            !string.Equals(snapshot.Layout.SourcePath, TeachingPdf, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(snapshot.Layout.SourcePath, MethodExample.PathName, StringComparison.OrdinalIgnoreCase);
         _originalOnly = false;
         _sync = true;
         _findTimer.Stop();

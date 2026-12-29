@@ -24,11 +24,11 @@ public sealed record MethodStep(string Title, string Question, string Answer,
     MethodPassage? Source, string Quote, DiagramLabel? Label = null);
 
 public sealed record MethodLesson(string Overview, IReadOnlyList<MethodStep> Steps, string Talk = "",
-    string Caution = "", bool Generated = false, bool WithImage = false)
+    string Caution = "", bool Generated = false, bool WithImage = false, bool Teaching = false)
 {
     public string ForNote(string label)
     {
-        var text = new StringBuilder().AppendLine(label + (Generated ? " · 模型讲解，需核对" : " · 原文导读"));
+        var text = new StringBuilder().AppendLine(label + (Generated ? " · 模型讲解，需核对" : Teaching ? " · 教学讲稿" : " · 原文导读"));
         if (Overview.Length > 0) text.AppendLine(Overview);
         foreach (var (step, index) in Steps.Select((step, index) => (step, index + 1)))
         {
