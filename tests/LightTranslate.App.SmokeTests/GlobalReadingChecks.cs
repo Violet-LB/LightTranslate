@@ -17,6 +17,9 @@ internal static class GlobalReadingChecks
     internal static void Run(Action<bool, string> check, Action pump, Action<bool> theme)
     {
         const string source = "No benefit was observed in 100 participants.";
+        const string sample = "μ = 1.2 ± 0.3\n分析 𠮷";
+        var package = PlainTextCopy.Package(sample);
+        check(package.GetText() == sample && !package.ContainsImage(), "纯文本复制保留数学符号、换行和多字节字符");
         var fake = new Service();
         var options = new TranslationServiceOptions { ApiKey = "test-only", Model = "local-model" };
         using var controller = new SelectionTranslationController(fake, () => options, () => options,

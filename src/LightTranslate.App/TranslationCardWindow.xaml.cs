@@ -10,6 +10,7 @@ using LightTranslate.Core.Geometry;
 using LightTranslate.Core.Text;
 using LightTranslate.Core.Translation;
 using LightTranslate.Core.Vocabulary;
+using LightTranslate.Infrastructure.Selection;
 
 namespace LightTranslate.App;
 
@@ -62,14 +63,14 @@ public partial class TranslationCardWindow : Window
     // 记忆尺寸按读时取值：组合根每次保存都整体替换快照，卡片永远读到最新值，
     // 不需要谁把开关变化推给已经存在的卡片。
     private readonly Func<RememberedCardSize> _rememberedCardSize;
-    private readonly Action<string> _copyToClipboard;
+    private readonly Action<string>? _copyToClipboard;
 
     public TranslationCardWindow(
         Func<RememberedCardSize> rememberedCardSize,
         Action<string>? copyToClipboard = null)
     {
         _rememberedCardSize = rememberedCardSize;
-        _copyToClipboard = copyToClipboard ?? System.Windows.Clipboard.SetText;
+        _copyToClipboard = copyToClipboard;
         InitializeComponent();
         InitializeReadingControls();
         SourceInitialized += (_, _) =>
@@ -1187,21 +1188,18 @@ public partial class TranslationCardWindow : Window
             SourceText, _copyText, _latexText, SourceIsOcr,
             _isTranslationIncomplete, _mathNeedsReview), "已复制 Markdown 笔记");
 
-    private void CopyContent(string text, string message)
+    private async void CopyContent(string text, string message)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return;
-        }
-        try
-        {
-            _copyToClipboard(text);
-            ShowCopyFeedback(message);
-        }
-        catch (System.Runtime.InteropServices.COMException)
-        {
-            ShowCopyFeedback("剪贴板正忙，请重试", failed: true);
-        }
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var version = _sizeModeVersion;
+        var source = SourceText;
+        var preview = _copyText;
+        bool Current() => IsVisible && !IsClosed && _sizeModeVersion == version &&
+            SourceText == source && preview == _copyText;
+        var result = await PlainTextCopy.WriteAsync(text, Current, _copyToClipboard);
+        if (result == ClipboardWriteResult.Superseded || !Current()) return;
+        if (result == ClipboardWriteResult.Written) ShowCopyFeedback(message);
+        else ShowCopyFeedback(PlainTextCopy.Message(result), failed: true);
     }
 
     private void AddVocabularyButton_OnClick(

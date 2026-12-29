@@ -1,9 +1,9 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using LightTranslate.Core.Text;
 using LightTranslate.Core.Translation;
+using LightTranslate.Infrastructure.Selection;
 using LightTranslate.Infrastructure.Translation;
 
 namespace LightTranslate.App;
@@ -14,7 +14,7 @@ public partial class ChineseToEnglishWindow : Window
     private readonly Func<TranslationServiceOptions> _options;
     private readonly Func<TranslationServiceOptions> _reviewOptions;
     private readonly Action _showSettings;
-    private readonly Action<string> _copy;
+    private readonly Action<string>? _copy;
     private CancellationTokenSource? _cancellation;
     private long _requestVersion;
     private bool _allowClose;
@@ -32,7 +32,7 @@ public partial class ChineseToEnglishWindow : Window
         _options = options;
         _reviewOptions = reviewOptions ?? options;
         _showSettings = showSettings;
-        _copy = copyToClipboard ?? System.Windows.Clipboard.SetText;
+        _copy = copyToClipboard;
         InitializeComponent();
         if (SystemParameters.WorkArea is { Width: > 0, Height: > 0 } area)
         {
@@ -302,18 +302,16 @@ public partial class ChineseToEnglishWindow : Window
         SetStatus("已保留初译。");
     }
 
-    private void CopyButton_OnClick(object sender, RoutedEventArgs e)
+    private async void CopyButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(ResultText.Text)) return;
-        try
-        {
-            _copy(ResultText.Text);
-            CopyButton.Content = "已复制";
-        }
-        catch (ExternalException)
-        {
-            SetStatus("剪贴板正被占用，请稍后再复制。", true);
-        }
+        var text = ResultText.Text;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var version = _requestVersion;
+        bool Current() => IsVisible && version == _requestVersion && ResultText.Text == text;
+        var result = await PlainTextCopy.WriteAsync(text, Current, _copy);
+        if (result == ClipboardWriteResult.Superseded || !Current()) return;
+        if (result == ClipboardWriteResult.Written) CopyButton.Content = "已复制";
+        else SetStatus(PlainTextCopy.Message(result), true);
     }
 
     private void CancelButton_OnClick(object sender, RoutedEventArgs e) =>

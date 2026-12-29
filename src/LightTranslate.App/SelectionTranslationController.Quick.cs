@@ -7,7 +7,6 @@ using LightTranslate.Core.Vocabulary;
 using LightTranslate.Infrastructure.Selection;
 using LightTranslate.Infrastructure.Settings;
 using LightTranslate.Infrastructure.Translation;
-using Clipboard = System.Windows.Clipboard;
 
 namespace LightTranslate.App;
 
@@ -187,8 +186,7 @@ internal sealed partial class SelectionTranslationController
                 ReadingRequested?.Invoke(snapshot);
                 break;
             case "Copy":
-                try { Clipboard.SetText(data.Text); _selectionIcon.Report(data.WasCleaned ? "已复制整理后的文字" : "已复制纯文本"); }
-                catch (System.Runtime.InteropServices.ExternalException) { _selectionIcon.Report("剪贴板正忙，请重试"); }
+                CopySelectionAsync(data);
                 break;
             case "Speak":
                 _selectionIcon.Report(Speak(data.Text));
@@ -198,6 +196,16 @@ internal sealed partial class SelectionTranslationController
                 break;
             case "Tray": OpenExcerpts(); break;
         }
+    }
+
+    private async void CopySelectionAsync(QuickSelection data)
+    {
+        bool Current() => !_disposed && _selectionIcon.IsVisible && ReferenceEquals(_prepared, data) && StillSelected();
+        var result = await PlainTextCopy.WriteAsync(data.Text, Current);
+        if (result == ClipboardWriteResult.Superseded || !Current()) return;
+        _selectionIcon.Report(result == ClipboardWriteResult.Written
+            ? data.WasCleaned ? "已复制整理后的文字" : "已复制纯文本"
+            : PlainTextCopy.Message(result));
     }
 
     private string Speak(string text)

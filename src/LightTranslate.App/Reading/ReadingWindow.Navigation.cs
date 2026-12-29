@@ -7,11 +7,11 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using LightTranslate.Core.Documents;
 using LightTranslate.Core.Reading;
+using LightTranslate.Infrastructure.Selection;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using RadioButton = System.Windows.Controls.RadioButton;
 using ListBox = System.Windows.Controls.ListBox;
 using TextBoxBase = System.Windows.Controls.Primitives.TextBoxBase;
-using Clipboard = System.Windows.Clipboard;
 
 namespace LightTranslate.App;
 
@@ -559,17 +559,15 @@ public partial class ReadingWindow
 
     private void CopyFormula(string text) => Copy(text, "已复制 LaTeX 源码。");
 
-    private void Copy(string text, string message)
+    private async void Copy(string text, string message)
     {
-        try
-        {
-            if (_services.CopyText is { } writer) writer(text);
-            else Clipboard.SetText(text);
-            Notify(message);
-        }
-        catch (System.Runtime.InteropServices.ExternalException)
-        {
-            Notify("剪贴板正忙，请重试。", true);
-        }
+        var document = _snapshot;
+        var range = Margins.TextSelection;
+        bool Current() => !_closing && IsVisible && ReferenceEquals(_snapshot, document) &&
+            (range == null || ReferenceEquals(Margins.TextSelection, range));
+        var result = await PlainTextCopy.WriteAsync(text, Current, _services.CopyText);
+        if (result == ClipboardWriteResult.Superseded || !Current()) return;
+        if (result == ClipboardWriteResult.Written) Notify(message);
+        else Notify(PlainTextCopy.Message(result), true);
     }
 }
