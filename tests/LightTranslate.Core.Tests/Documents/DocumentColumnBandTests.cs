@@ -32,6 +32,64 @@ public sealed class DocumentColumnBandTests
         Assert.All(groups.Skip(25),g=>Assert.Equal("R1 R2",g.Line.Text));
     }
 
+    [Fact]
+    public void ShortContinuationUsesMatchingGutterAboveWideMaterial()
+    {
+        var prior = new ScreenRect(266, 0, 34, Page.Height);
+        var words = CompactContinuation();
+        var layout = DocumentColumnPolicy.ForPage(Page, words, [prior]);
+        Assert.True(layout.IsMultiColumn);
+        var lines = DocumentTextBlockBuilder.BuildLines(new(1, Page, words, layout));
+        Assert.DoesNotContain(lines, l => l.Line.Text.StartsWith("left") && l.Line.Text.Contains("right"));
+        Assert.Contains(lines, l => l.ColumnIndex == 1 && l.Line.Text.StartsWith("right"));
+        Assert.Equal(13, lines.Count(l => l.Line.Text.Contains("ErrorCorrection")));
+        Assert.All(lines.Where(l => l.Line.Text.Contains("ErrorCorrection")),
+            l => Assert.Contains("Beginners", l.Line.Text));
+    }
+
+    [Fact]
+    public void APreviousGutterAloneDoesNotSplitWideProseOrSparseLabels()
+    {
+        var prior = new ScreenRect(266, 0, 34, Page.Height);
+        var wide = Enumerable.Range(0, 22).SelectMany(i => TitleWords(50 + i * 14)).ToList();
+        Assert.False(DocumentColumnPolicy.ForPage(Page, wide, [prior]).IsMultiColumn);
+        var words = CompactContinuation();
+        Assert.False(DocumentColumnPolicy.ForPage(Page, words, [new(227, 0, 36, Page.Height)]).IsMultiColumn);
+        words.RemoveAll(w => w.Rect.Top < 135 && w.Rect.Left >= 300 && w.Rect.Top > 85);
+        Assert.False(DocumentColumnPolicy.ForPage(Page, words, [prior]).IsMultiColumn);
+    }
+
+    [Fact]
+    public void AlignedFormulasProvideSupportOnlyAcrossAClearGutter()
+    {
+        var prior = new ScreenRect(266, 0, 34, Page.Height);
+        var words = CompactContinuation();
+        words.RemoveAll(w => w.Rect.Top is > 80 and < 270 && w.Rect.Left >= 300);
+        for (var i = 0; i < 8; i++) words.Add(Word("eq", i == 0 ? 300 : 350 + i * 8, 80 + i * 14, 72));
+        for (var i = 0; i < 20; i++) words.AddRange(TitleWords(492 + i * 14));
+        foreach (var y in new[] { 234, 248 })
+            words.AddRange([Word("right", 300, y, 44), Word("side", 348, y, 70), Word("text", 422, y, 90)]);
+        Assert.False(DocumentColumnPolicy.Detect(Page, words).IsMultiColumn);
+        Assert.True(DocumentColumnPolicy.ForPage(Page, words, [prior]).IsMultiColumn);
+        words.AddRange(TitleWords(206));
+        var withoutSupport = DocumentColumnPolicy.ForPage(Page, words, [prior]);
+        Assert.False(withoutSupport.IsMultiColumn, withoutSupport.Reason);
+    }
+
+    private static List<DocumentWord> CompactContinuation()
+    {
+        var words = TitleWords(35);
+        for (var i = 0; i < 13; i++)
+        {
+            var y = 80 + i * 14;
+            words.AddRange([Word("left", 40, y, 56), Word("side", 100, y, 76), Word("text", 180, y, 85)]);
+            if (i < 3) words.Add(Word("right", 300, y + 2, 44));
+            if (i < 2) words.AddRange([Word("side", 348, y + 2, 70), Word("text", 422, y + 2, 90)]);
+        }
+        for (var i = 0; i < 12; i++) words.AddRange(TitleWords(320 + i * 14));
+        return words;
+    }
+
     private const double LeftColumnRight = 265;
 
     private const double RightColumnLeft = 300;

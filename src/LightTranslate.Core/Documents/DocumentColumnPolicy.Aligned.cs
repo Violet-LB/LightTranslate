@@ -70,18 +70,67 @@ public static partial class DocumentColumnPolicy
         IReadOnlyList<ScreenRect> prior)
     {
         var detected = Detect(page,words);
-        if (prior.Count < 2 || words.Count < MinWords) return detected;
+        if (prior.Count == 0 || words.Count < MinWords) return detected;
         var cluster = prior.GroupBy(g=>Math.Round(g.CenterX / 4)).OrderByDescending(g=>g.Count()).First();
         var samples = cluster.OrderBy(g=>g.Width).ToArray();
-        if (samples.Length < 2) return detected;
         var candidate = samples[samples.Length/2];
         if (detected.Gutters.Count == 1 && Math.Abs(detected.Gutters[0].Left-candidate.Left) <= 1 &&
             Math.Abs(detected.Gutters[0].Right-candidate.Right) <= 1) return detected;
         var l = words.Where(w => Math.Abs(w.Rect.Right-candidate.Left)<2).Select(w=>Math.Round(w.Rect.CenterY/4)).Distinct().Count();
         var r = words.Where(w => Math.Abs(w.Rect.Left-candidate.Right)<2).Select(w=>Math.Round(w.Rect.CenterY/4)).Distinct().Count();
-        if (l < 5 || r < 5 || l+r < 14) return detected;
+        if (samples.Length < 2 || l < 5 || r < 5 || l + r < 14)
+        {
+            if (detected.IsMultiColumn || !HasShortContinuation(page, words, candidate)) return detected;
+        }
         var gap = ScreenRect.FromBounds(candidate.Left,page.Top,candidate.Right,page.Bottom);
         return new(BuildColumns(page,[gap]), [gap],"同版心的相邻页与本页边界吻合");
+    }
+
+    // 一栏末尾只剩两三行，下方又有通栏图表。仅当本页存在连续对齐的字行，
+    // 且一侧有足够长的正文时，才沿用同纸宽前页的栏缝。通栏内容仍由 AssignBands 单独排。
+    private static bool HasShortContinuation(ScreenRect page, IReadOnlyList<DocumentWord> words, ScreenRect gap)
+    {
+        if (gap.Width < 10 || gap.Width > page.Width * .1 ||
+            Math.Abs(gap.CenterX - page.CenterX) > page.Width * .12) return false;
+        const double tolerance = 2.75;
+        var left = words.Count(w => Math.Abs(w.Rect.Right - gap.Left) <= tolerance);
+        var right = words.Count(w => Math.Abs(w.Rect.Left - gap.Right) <= tolerance);
+        if (Math.Min(left, right) < 3 || Math.Max(left, right) < 7) return false;
+
+        var pairs = 0;
+        var parallel = 0;
+        var fullRows = 0;
+        var previousY = double.NegativeInfinity;
+        foreach (var (y, row) in Baselines(words))
+        {
+            if (row.Count < 4) continue;
+            if (row.Any(w => w.Rect.Left < gap.Right - tolerance && w.Rect.Right > gap.Left + tolerance))
+            {
+                pairs = parallel = fullRows = 0;
+                continue;
+            }
+            var a = row.Where(w => w.Rect.CenterX < gap.CenterX).ToArray();
+            var b = row.Where(w => w.Rect.CenterX > gap.CenterX).ToArray();
+            if (a.Length == 0 || b.Length == 0) continue;
+            var atLeft = Math.Abs(a.Max(w => w.Rect.Right) - gap.Left) <= tolerance;
+            var atRight = Math.Abs(b.Min(w => w.Rect.Left) - gap.Right) <= tolerance;
+            if (!atLeft && !atRight) continue;
+            if (y - previousY > Math.Clamp(row.Max(w => w.Style.FontSize) * 3, 20, 40))
+                pairs = fullRows = 0;
+            previousY = y;
+            bool Full(DocumentWord[] side) => side.Length >= 3 &&
+                side.Max(w => w.Rect.Right) - side.Min(w => w.Rect.Left) >= page.Width * .21 &&
+                side.Sum(w => w.Rect.Width) >= page.Width * .13;
+            var fullLeft = Full(a);
+            var fullRight = Full(b);
+            if (fullLeft || fullRight) parallel++;
+            if (!atLeft || !atRight) continue;
+            if (fullLeft || fullRight) pairs++;
+            if (fullLeft && fullRight) fullRows++;
+            // 另一侧若夹有居中的公式，也要有多行在相同的空白带两侧。
+            if (fullRows >= 2 && (pairs >= 3 || parallel >= 7)) return true;
+        }
+        return false;
     }
 
     // 首栏的摘要常缩进两侧，使统计得到的空白带宽于正文栏缝。用多行真正成对的

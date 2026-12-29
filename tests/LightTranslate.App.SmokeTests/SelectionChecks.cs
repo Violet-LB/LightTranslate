@@ -184,6 +184,20 @@ internal static class SelectionChecks
                 check(model.Calls==1 && w.Snapshot().Annotations.Any(n=>n.Page==2 && n.Kind==AnnotationKind.Figure &&
                     n.Comment==m.Comment.Text),"图文笔记不自动送译");
                 ReadingWorkspaceChecks.Capture(w,"acl-picture");
+                m.Auto.IsChecked = false;
+                w.MarginPage(31);
+                Wait(() => m.CurrentPage == 31 && m.Original.Source != null, "短双栏正文和通栏表格混排");
+                var left = m.TextLayer.Rows.Where(l => l.Bounds.CenterY is > 137 and < 180 && l.Column == 0).ToArray();
+                var right = m.TextLayer.Rows.Where(l => l.Bounds.CenterY is > 137 and < 180 && l.Column == 1).ToArray();
+                check(left.Length == 3 && right.Length == 3, "仅有三行对齐的左右栏独立");
+                Drag(At(left[0].Glyphs[0], .02), At(right[^1].Glyphs[^1], .9));
+                check(m.TextSelection is { Lines.Length: 3 } partial && partial.Bounds.Right < 300 &&
+                    partial.Text == m.RegionText.Text, "短正文拖入对栏，页边仍保留本栏三行");
+                var tableCaption = layout.Blocks.Single(t => t.PageNumber == 31 && t.Kind == DocumentBlockKind.TableCaption);
+                var bottom = m.TextLayer.Rows.Single(l => l.Bounds.CenterY > 472 && l.Bounds.CenterY < 482);
+                var tip = bottom.Glyphs[^1].Bounds;
+                check(m.TextLayer.ParagraphAt(new(tip.CenterX, tip.CenterY), tableCaption.Rect) is { Lines.Length: 2 },
+                    "从短尾行也能选整条通栏表注");
                 return;
             }
             Load(Path.GetFullPath("tests/assets/paper-margins.pdf"));

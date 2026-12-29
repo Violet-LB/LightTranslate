@@ -21,7 +21,7 @@ public static partial class PdfLayoutExtractor
         if (page.Rotation.Value % 360 != 0 ||
             Math.Abs(page.Width-info.Width)>1 || Math.Abs(page.Height-info.Height)>1) return "";
         var words = BuildWords(page,page.Height);
-        var columns = PageColumns(info,words);
+        var columns = PageColumns(layout, info, words);
         token.ThrowIfCancellationRequested();
         return TextInRegion(pageNumber,info.MediaBox,words,columns,rect);
     },token);

@@ -40,7 +40,7 @@ public static partial class PdfLayoutExtractor
         });
         token.ThrowIfCancellationRequested();
         if (glyphs.Count==0) return PdfTextLayer.Empty;
-        var columns=PageColumns(info,words);
+        var columns=PageColumns(layout, info, words);
         var groups=DocumentTextBlockBuilder.BuildLines(
             new(info.PageNumber,info.MediaBox,words,columns) {PageWidth=info.Width});
         var rows=new List<PdfLine>();
@@ -77,6 +77,12 @@ public static partial class PdfLayoutExtractor
                 rows.Add(new(bounds,chars.ToArray(),group.ParagraphIndex,column));
             }
         }
+        if (columns.IsMultiColumn)
+        {
+            var captions = layout.Blocks.Where(b => b.PageNumber == info.PageNumber &&
+                b.Kind is DocumentBlockKind.FigureCaption or DocumentBlockKind.TableCaption or DocumentBlockKind.TableNote);
+            PdfSelectionLayout.KeepCaptionsTogether(rows, info.Width, captions.Select(b => b.Rect));
+        }
         return new PdfTextLayer(rows);
     }
 
@@ -101,9 +107,13 @@ public static partial class PdfLayoutExtractor
         foreach(var row in rows) yield return row.OrderBy(r=>r.Left).ToArray();
     }
 
-    private static DocumentColumnLayout PageColumns(DocumentPageInfo info,IReadOnlyList<DocumentWord> words) =>
+    private static DocumentColumnLayout PageColumns(DocumentLayout layout, DocumentPageInfo info,
+        IReadOnlyList<DocumentWord> words) =>
         info.ColumnGutters.Count==1
             ? new DocumentColumnLayout([ScreenRect.FromBounds(0,0,info.ColumnGutters[0].Left,info.Height),
                 ScreenRect.FromBounds(info.ColumnGutters[0].Right,0,info.Width,info.Height)],info.ColumnGutters,"保留原文分栏")
-            : DocumentColumnPolicy.Detect(info.MediaBox,words);
+            : DocumentColumnPolicy.ForPage(info.MediaBox, words, layout.Pages
+                .Where(p => p.PageNumber < info.PageNumber && p.PageNumber >= info.PageNumber - 6 &&
+                    Math.Abs(p.Width - info.Width) < 3)
+                .SelectMany(p => p.ColumnGutters).ToArray());
 }
