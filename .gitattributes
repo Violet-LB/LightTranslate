@@ -1,0 +1,19 @@
+# Retain the verified upstream bytes of the application and test sources.
+*.cs -text diff=csharp
+*.xaml -text
+*.csproj -text
+*.sln -text
+*.ps1 -text
+*.iss -text
+*.pubxml -text
+*.manifest -text
+*.props -text
+*.md text eol=lf
+*.yml text eol=lf
+packages.lock.json text eol=lf
+*.png binary
+*.ico binary
+*.pdf binary
+*.traineddata binary
+assets/licenses/** -text
+assets/tessdata/** -text
