@@ -181,6 +181,7 @@ internal sealed partial class SelectionTranslationController : IDisposable
         _pinnedOrder.Remove(card);
         if (ReferenceEquals(_activeCard, card))
         {
+            if (_pendingTranslation?.Owns(card) == true) CancelInFlight();
             _activeCard = null;
         }
 
@@ -659,6 +660,7 @@ internal sealed partial class SelectionTranslationController : IDisposable
 
         // 先作废上一个请求，再重置卡片。反过来的话，旧请求的流式回调要等到
         // 新卡已被重置成「正在翻译」之后才失效，会把上一段文字写进新卡。
+        var prior = retryCard is { TranslationIncomplete: true } ? retryCard.TranslationText : null;
         var (version, cancellationToken) = BeginOperation();
         card.ShowLoadingNear(anchor, mode, avoid);
         card.SetSource(source, sourceIsOcr);
@@ -692,26 +694,22 @@ internal sealed partial class SelectionTranslationController : IDisposable
             return;
         }
 
-        var progress = new CoalescingTranslationProgress(card.Dispatcher, partialText =>
-        {
-            if (version == _operationVersion && !card.IsClosed)
-            {
-                card.ShowStreaming(partialText);
-            }
-        });
-        _ = ShowSlowStatusAsync(card, version, cancellationToken);
+        var progress = new CardProgress(card, prior);
+        _pendingTranslation = progress;
 
         try
         {
             TechnicalDiagnostics.Write(
                 "translation_requested",
                 new { mode = mode.ToString() });
-            var result = await _translationService.TranslateAsync(
+            var operation = _translationService.TranslateAsync(
                 evaluation.Text,
                 mode,
                 options,
                 progress,
                 cancellationToken);
+            // 即使某个兼容适配器没有及时响应取消，卡片仍按本次设定的总时限退出等待。
+            var result = await operation.WaitAsync(options.RequestTimeout, cancellationToken);
             if (version != _operationVersion || card.IsClosed)
             {
                 return;
@@ -745,11 +743,12 @@ internal sealed partial class SelectionTranslationController : IDisposable
                 "translation_completed",
                 new { mode = mode.ToString() });
         }
-        catch (OperationCanceledException)
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException)
         {
-            if (version == _operationVersion && !card.IsClosed)
+            if (version == _operationVersion && !card.IsClosed && !cancellationToken.IsCancellationRequested)
             {
-                card.DismissForReuse();
+                card.ShowError("等待翻译服务超时，请重试。", canRetry: true, partialText: progress.Retained);
+                TechnicalDiagnostics.Write("translation_failed", new { kind = "timeout" });
             }
         }
         catch (TranslationException exception)
@@ -760,7 +759,7 @@ internal sealed partial class SelectionTranslationController : IDisposable
                     exception.UserMessage,
                     canRetry: CanRetry(exception.Kind),
                     canOpenSettings: !CanRetry(exception.Kind),
-                    partialText: exception.PartialText);
+                    partialText: string.IsNullOrWhiteSpace(exception.PartialText) ? progress.Retained : exception.PartialText);
             }
 
             TechnicalDiagnostics.Write(
@@ -773,7 +772,7 @@ internal sealed partial class SelectionTranslationController : IDisposable
             {
                 card.ShowError(
                     "翻译失败，请重试。",
-                    canRetry: true);
+                    canRetry: true, partialText: progress.Retained);
             }
 
             TechnicalDiagnostics.Write(
@@ -801,24 +800,6 @@ internal sealed partial class SelectionTranslationController : IDisposable
         kind is not (TranslationFailureKind.NotConfigured
             or TranslationFailureKind.InvalidConfiguration
             or TranslationFailureKind.Unauthorized);
-
-    private async Task ShowSlowStatusAsync(
-        TranslationCardWindow card,
-        long version,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
-            if (version == _operationVersion && !card.IsClosed)
-            {
-                card.ShowStillTranslating();
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-    }
 
     private void OnEscapePressed(object? sender, EventArgs e) =>
         System.Windows.Application.Current.Dispatcher.BeginInvoke(
@@ -852,8 +833,17 @@ internal sealed partial class SelectionTranslationController : IDisposable
 
     // 「取消」只出现在进行中的卡片上，语义是「这次不要了」，行为与旧版一致。
     // 「关闭」（× 按钮）才是「这张卡片不要了」，见 CloseCard。
-    private void OnCardCancelRequested(object? sender, EventArgs e) =>
+    private void OnCardCancelRequested(object? sender, EventArgs e)
+    {
+        if (sender is TranslationCardWindow card && _pendingTranslation is { } active && active.Owns(card))
+        {
+            var retained = active.Retained;
+            CancelInFlight();
+            if (!card.IsClosed && card.IsVisible) card.ShowStopped(retained);
+            return;
+        }
         CancelAndHideTransientWindows();
+    }
 
     private async void OnVocabularyAddRequested(
         object? sender,
@@ -1005,9 +995,12 @@ internal sealed partial class SelectionTranslationController : IDisposable
     private void CancelInFlight()
     {
         _operationVersion++;
-        _operationCancellation?.Cancel();
-        _operationCancellation?.Dispose();
+        _pendingTranslation?.Dispose();
+        _pendingTranslation = null;
+        var previous = _operationCancellation;
         _operationCancellation = null;
+        previous?.Cancel();
+        previous?.Dispose();
     }
 
     private void CancelLatexInFlight()
@@ -1181,10 +1174,8 @@ internal sealed partial class SelectionTranslationController : IDisposable
 
     private (long Version, CancellationToken Token) BeginOperation()
     {
-        _operationCancellation?.Cancel();
-        _operationCancellation?.Dispose();
+        CancelInFlight();
         _operationCancellation = new CancellationTokenSource();
-        _operationVersion++;
         return (_operationVersion, _operationCancellation.Token);
     }
 

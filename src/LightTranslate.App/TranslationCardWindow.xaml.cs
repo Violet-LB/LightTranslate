@@ -44,6 +44,7 @@ public partial class TranslationCardWindow : Window
     private ScreenPoint _anchor;
     private string _copyText = string.Empty;
     private bool _isTranslationIncomplete;
+    private bool _slowNoticeShown;
     private bool _mathNeedsReview;
     public string SourceText { get; private set; } = string.Empty;
     public bool SourceIsOcr { get; private set; }
@@ -137,6 +138,9 @@ public partial class TranslationCardWindow : Window
         };
         SetStatus("正在翻译", CardStatusKind.Loading);
         SetTextContent("正在连接翻译服务…");
+        _slowNoticeShown = false;
+        CancelButton.Content = "停止";
+        CancelButton.ToolTip = "停止生成，保留已有译文。按 Esc 可关闭卡片";
         _copyText = string.Empty;
         CancelButton.Visibility = Visibility.Visible;
         SettingsButton.Visibility = Visibility.Collapsed;
@@ -156,6 +160,8 @@ public partial class TranslationCardWindow : Window
         ResetAutomaticSize();
         HeaderText.Text = "OCR 框选";
         SetStatus("正在本地识别", CardStatusKind.Loading);
+        CancelButton.Content = "取消";
+        CancelButton.ToolTip = null;
         SetTextContent(
             screenshotWillBeSent
                 ? "截图只在本机内存中处理；点击「转 LaTeX」或「按原图校对译文」时才发送给公式模型。"
@@ -178,12 +184,27 @@ public partial class TranslationCardWindow : Window
         RefreshPlacement();
     }
 
-    public void ShowStillTranslating()
+    internal void ShowWaitTime(long elapsed, long idle)
     {
-        SetStatus(
-            "响应较慢，仍在翻译",
-            CardStatusKind.Loading);
-        CancelButton.Visibility = Visibility.Visible;
+        if (!CancelButton.IsVisible || IsClosed || elapsed < 2) return;
+        if (_copyText.Length > 0)
+        {
+            if (idle >= 5) SetStatus($"等待下文 · {idle} 秒", CardStatusKind.Loading);
+            return;
+        }
+        SetStatus($"等待响应 · {elapsed} 秒", CardStatusKind.Loading);
+        if (elapsed < 10 || _slowNoticeShown) return;
+        _slowNoticeShown = true;
+        SetTextContent("服务尚未返回译文。可继续等待，或停止后在这里重试。");
+        RefreshPlacement();
+    }
+
+    internal void ShowStopped(string? partialText)
+    {
+        ShowError("可直接用原选文重新尝试。", canRetry: true, partialText: partialText);
+        HeaderText.Text = "翻译已停止";
+        if (_isTranslationIncomplete) TranslationNoticeText.Text = "译文尚未完成，可复制已有内容或重试。";
+        SetStatus(_isTranslationIncomplete ? "已保留部分译文" : "已保留原文", CardStatusKind.Loading);
     }
 
     public void ShowParagraph(
@@ -322,6 +343,7 @@ public partial class TranslationCardWindow : Window
             TranslationNoticeText.Text = message + " 已有译文可能不完整，可复制或重试。";
             TranslationNoticeText.Visibility = Visibility.Visible;
             CopyLabel.Text = "复制已有译文";
+            RetryButton.Content = "重试";
             PinButton.Visibility = Visibility.Collapsed;
             RetryButton.Visibility = canRetry ? Visibility.Visible : Visibility.Collapsed;
             SettingsButton.Visibility = canOpenSettings ? Visibility.Visible : Visibility.Collapsed;

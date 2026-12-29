@@ -889,6 +889,12 @@
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <DockPanel LastChildFill="True">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="CancelButton" Padding="12,4" MinHeight="31"
+                                        Style="{StaticResource CardSecondaryActionButton}" Visibility="Collapsed"
+                                        Click="CancelButton_OnClick" Content="取消" />
+                                <Button x:Name="RetryButton" Padding="9,4" MinHeight="31" Margin="0,0,5,0"
+                                        Style="{StaticResource CardSecondaryActionButton}" Visibility="Collapsed"
+                                        Click="RetryButton_OnClick" Content="重新尝试" />
                                 <Button x:Name="NoteCopyButton" Style="{StaticResource ToolIcon}" Width="30" Visibility="Collapsed" Margin="0,0,4,0"
                                         AutomationProperties.Name="复制笔记" ToolTip="复制原文、译文和公式笔记" Click="NoteCopyButton_OnClick">
                                     <Path Style="{StaticResource Glyph}" Data="{StaticResource IPageEdit}" Width="14" Height="14"/>
@@ -958,18 +964,6 @@
                                 Visibility="Collapsed"
                                 Click="SettingsButton_OnClick"
                                 Content="打开设置" />
-                        <Button x:Name="RetryButton"
-                                Margin="0,0,8,0"
-                                Style="{StaticResource CardSecondaryActionButton}"
-                                Visibility="Collapsed"
-                                Click="RetryButton_OnClick"
-                                Content="重新尝试" />
-                        <Button x:Name="CancelButton"
-                                Margin="0,0,8,0"
-                                Style="{StaticResource CardSecondaryActionButton}"
-                                Visibility="Collapsed"
-                                 Click="CancelButton_OnClick"
-                                 Content="取消" />
                         </WrapPanel>
                     </Grid>
                     </Grid>

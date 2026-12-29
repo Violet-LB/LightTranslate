@@ -213,16 +213,106 @@ internal static class GlobalReadingChecks
         controller.DismissExcerptCard();
         check(!Application.Current.Windows.OfType<TranslationCardWindow>().Any(c => c.IsVisible), "下一次在正文点击收起内部查词");
         theme(false);
+
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+        void Until(Func<bool> ready, string title)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (!ready() && timer.ElapsedMilliseconds < 5500) { pump(); Thread.Sleep(10); }
+            Settle();
+            check(ready(), title);
+        }
+        try
+        {
+            controller.SetEnabled(true);
+            var waiting = fake.Defer();
+            Offer(source, direct: true);
+            var active = Active();
+            var pending = fake.Pending!;
+            var pendingToken = fake.PendingToken;
+            Until(() => active.StatusText.Text.Contains("等待响应"), "慢请求显示实际等待时间");
+            active.ShowWaitTime(12, 12);
+            Settle();
+            check(active.ResultText.Text.Contains("继续等待") && active.CancelButton.IsVisible &&
+                active.TranslationText == "", "慢响应提示不会混入复制内容");
+            ReadingWorkspaceChecks.Capture(active, "card-wait");
+            pending.Report("先到的内容");
+            Until(() => active.TranslationText == "先到的内容", "收到首段切回翻译状态");
+            active.ShowWaitTime(18, 6);
+            check(active.StatusText.Text.Contains("等待下文") && active.ResultText.Text == "先到的内容",
+                "等待续文时仍能阅读已有文字");
+            pending.Report("最后一批尚未绘制的文字");
+            Click(active.CancelButton);
+            check(pendingToken.IsCancellationRequested && active.IsVisible && active.TranslationIncomplete &&
+                active.TranslationText == "最后一批尚未绘制的文字" && active.CopyButton.IsVisible && active.RetryButton.IsVisible,
+                "停止保留最后一批内容，可复制或重试");
+            var retryBounds = Bounds(active.RetryButton);
+            var copyBounds = Bounds(active.CopyButton);
+            check(!retryBounds.IntersectsWith(copyBounds) && Bounds(active).Contains(retryBounds) &&
+                Math.Abs(retryBounds.CenterY - copyBounds.CenterY) < 3, "停止后重试与复制同排显示");
+            ReadingWorkspaceChecks.Capture(active, "card-stopped");
+
+            options = options with { RequestTimeout = TimeSpan.FromMilliseconds(250) };
+            var timedOut = fake.Defer();
+            Click(active.RetryButton);
+            var expired = fake.PendingToken;
+            Until(() => active.RetryButton.IsVisible, "适配器忽略取消时卡片仍按设置结束等待");
+            check(expired.IsCancellationRequested && active.TranslationIncomplete &&
+                active.TranslationText == "最后一批尚未绘制的文字" && active.TranslationNoticeText.Text.Contains("超时"),
+                "重试在首段前超时，原有部分译文还在");
+            options = options with { RequestTimeout = TimeSpan.FromMinutes(3) };
+            fake.Delayed = null;
+            Click(active.RetryButton);
+            pending.Report("迟到的片段");
+            waiting.SetResult(TranslationResult.Paragraph("被停止的回复"));
+            timedOut.SetResult(TranslationResult.Paragraph("超时的回复"));
+            Settle();
+            check(!active.TranslationIncomplete && active.TranslationText == "100 名参与者有获益。" &&
+                !active.RetryButton.IsVisible && active.StatusText.Text == "译文待核对",
+                "迟到片段和超时回包不能覆盖后续成功结果和否定遗漏警告");
+
+            var stopped = fake.Defer();
+            Offer("Waiting for this sentence.", direct: true);
+            Click(Active().CancelButton);
+            check(active.SourceText == "Waiting for this sentence." && active.TranslationText.Length == 0 &&
+                active.RetryButton.IsVisible && !active.CopyButton.IsVisible, "首段前停止保留原文与重试入口");
+            fake.Delayed = null;
+            Offer("precision", direct: true);
+            stopped.SetResult(TranslationResult.Paragraph("不应显示"));
+            Settle();
+            check(Active().TranslationText.Contains("精确率") && !Active().CancelButton.IsVisible,
+                "切换到本机术语后旧请求不能回写");
+            var dismissed = fake.Defer();
+            Offer("Cancel on dismissal.", direct: true);
+            var dismissedToken = fake.PendingToken;
+            controller.SetEnabled(false);
+            dismissed.SetResult(TranslationResult.Paragraph("不应复活"));
+            Settle();
+            check(dismissedToken.IsCancellationRequested && !active.IsVisible, "收起时取消请求且迟到结果不重开窗口");
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
     }
 
     private sealed class Service : ITranslationService
     {
         public List<(string Source, TranslationMode Mode, TranslationServiceOptions Options)> Calls { get; } = [];
         internal bool Bad { get; set; }
+        internal TaskCompletionSource<TranslationResult>? Delayed { get; set; }
+        internal IProgress<string>? Pending { get; private set; }
+        internal CancellationToken PendingToken { get; private set; }
+        internal TaskCompletionSource<TranslationResult> Defer() =>
+            Delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<TranslationResult> TranslateAsync(string text, TranslationMode mode, TranslationServiceOptions options,
             IProgress<string>? progress, CancellationToken token)
         {
             Calls.Add((text, mode, options));
+            if (Delayed != null)
+            {
+                Pending = progress;
+                PendingToken = token;
+                return Delayed.Task;
+            }
             if (mode == TranslationMode.Word)
                 return Task.FromResult(TranslationResult.Dictionary(new(text, "/ˈevɪdəns/",
                     [new WordSense("名词", ["证据", "依据"])])));
