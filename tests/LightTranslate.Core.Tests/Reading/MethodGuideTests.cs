@@ -133,6 +133,54 @@ public sealed class MethodGuideTests
     }
 
     [Fact]
+    public void AProofHasConditionsAndDerivationsEvenWithoutAFigure()
+    {
+        var document = new DocumentLayout
+        {
+            Blocks =
+            [
+                B(1, DocumentBlockKind.Abstract, "We investigate a simple weighted average."),
+                B(2, DocumentBlockKind.Heading, "1 Basic assumptions"),
+                B(3, DocumentBlockKind.Body, "Assume that all weights are nonnegative."),
+                B(4, DocumentBlockKind.Heading, "2 Proof"),
+                B(5, DocumentBlockKind.Body, "By definition we can expand the sum."),
+                B(6, DocumentBlockKind.Formula, "x = a + b"),
+                B(7, DocumentBlockKind.Body, "Therefore the result is in the stated range."),
+                B(8, DocumentBlockKind.Body, "The bound fails when negative weights are used.")
+            ]
+        };
+        var guide = MethodGuide.Build(document, null, []);
+        Assert.Contains(guide.Local.Steps, s => s.Title == "条件" && s.Source?.BlockId == "block-3");
+        Assert.Contains(guide.Local.Steps, s => s.Title == "公式与符号" && s.Quote == "x = a + b");
+        Assert.Contains(guide.Local.Steps, s => s.Title == "关键推导" && s.Source?.BlockId == "block-5");
+        Assert.Contains(guide.Local.Steps, s => s.Title == "适用边界" && s.Source?.BlockId == "block-8");
+        Assert.DoesNotContain(guide.Local.Steps, s => s.Title == "训练与使用");
+    }
+
+    [Fact]
+    public void StructuredEssayUsesActualSectionNamesAndIgnoresAnAppendixProof()
+    {
+        var layout = new DocumentLayout
+        {
+            Blocks =
+            [
+                B(1, DocumentBlockKind.Heading, "1 Urban parks"),
+                B(2, DocumentBlockKind.Body, "Public gardens vary in size and location."),
+                B(3, DocumentBlockKind.Heading, "2 Pocket gardens"),
+                B(4, DocumentBlockKind.Body, "Pocket gardens occupy small urban lots."),
+                B(5, DocumentBlockKind.Heading, "References"),
+                B(6, DocumentBlockKind.Heading, "Appendix: proof"),
+                B(7, DocumentBlockKind.Body, "Assume the following situation.")
+            ]
+        };
+        var steps = MethodGuide.Build(layout, null, []).Local.Steps;
+        Assert.Equal(2, steps.Count);
+        Assert.Contains("Urban parks", steps[0].Title);
+        Assert.Contains("Pocket gardens", steps[1].Title);
+        Assert.DoesNotContain(steps, s => s.Title == "条件");
+    }
+
+    [Fact]
     public void MissingEvidenceAndCancelledWorkHaveExplicitOutcomes()
     {
         var doc = new DocumentLayout();
