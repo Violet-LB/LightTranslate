@@ -146,6 +146,37 @@ internal static class SelectionChecks
                 ReadingWorkspaceChecks.Capture(w,"acl-seam");
                 m.Viewport.ScrollToVerticalOffset(Canvas.GetTop(m.After)-100);Settle();
                 Wait(()=>m.CurrentPage==2&&m.Original.Source!=null,"连续滚动到第二页");
+                // 第二页是一张通栏宽图，下面紧接图注和双栏正文。
+                var plate=layout.Blocks.First(b=>b.PageNumber==2 && b.Kind==DocumentBlockKind.Figure && b.Rect.Width>350);
+                var caption=layout.Blocks.First(b=>b.PageNumber==2 && b.Kind==DocumentBlockKind.FigureCaption);
+                w.Width=1896;w.Height=1030;Settle();
+                w.MarginPage(2);Wait(()=>m.CurrentPage==2 && m.Original.Source!=null,"宽屏看第二页");
+                m.Viewport.ScrollToVerticalOffset(m.PageTop+40);Settle();
+                m.ZoomTo("More");m.ZoomTo("More");Settle();
+                var fullWidth=layout.Pages[1].Width;
+                var wideScale=(m.Paper.Width-2)/fullWidth;
+                var topLeft=m.Overlay.TranslatePoint(new Point(),m.Viewport);
+                var rightEdge=m.SidePaper.TranslatePoint(new Point(),m.Viewport).X;
+                var graphicEnd=topLeft.X+plate.Rect.Right*wideScale;
+                var captionEnd=topLeft.X+caption.Rect.Right*wideScale;
+                Console.WriteLine($"page={m.CurrentPage} viewport={m.Viewport.ViewportWidth} pageLeft={topLeft.X} pageWidth={m.Paper.ActualWidth} rightLane={rightEdge} figureRight={graphicEnd} captionRight={captionEnd} offset={m.Viewport.HorizontalOffset}");
+                ReadingWorkspaceChecks.Capture(w,"acl-zoom-140");
+                check(m.CurrentPage==2 && rightEdge>=graphicEnd && rightEdge>=captionEnd &&
+                      captionEnd<=m.Viewport.ViewportWidth && topLeft.X+caption.Rect.Left*wideScale>0,
+                      "放大至 140% 后宽图、图注仍完整可见，空白边栏不能盖住正文");
+                Click(m.Dismiss);
+                m.ZoomTo("More");m.ZoomTo("More");Settle();
+                var largeScale=(m.Paper.Width-2)/fullWidth;
+                var large=m.Overlay.TranslatePoint(new Point(),m.Viewport);
+                check(large.X+caption.Rect.Left*largeScale>0 &&
+                    large.X+caption.Rect.Right*largeScale<m.Viewport.ViewportWidth,"180% 两侧图注可见");
+                var figurePoint=new Point(plate.Rect.Right*largeScale-5,plate.Rect.CenterY*largeScale);
+                check(w.InputHitTest(m.Overlay.TranslatePoint(figurePoint,w)) is System.Windows.Media.Visual hit &&
+                    (hit==m.Overlay || m.Overlay.IsAncestorOf(hit)),"右侧图框可直接点选");
+                ReadingWorkspaceChecks.Capture(w,"acl-zoom-180");
+                m.ZoomTo("Width"); Settle();
+                w.Width=1390;w.Height=913;Settle();
+                w.MarginPage(2);Wait(()=>m.CurrentPage==2 && m.Original.Source!=null,"返回适宽");
                 m.Auto.IsChecked=true;
                 m.SelectAt(new(310,180));Settle();
                 Wait(()=>!w.Busy && m.PicturePreview.Source!=null,"直接点击整图出现页边图文笔记");
@@ -257,6 +288,49 @@ internal static class SelectionChecks
             ReadingWorkspaceChecks.Capture(w,"picture-note");
             m.SelectAt(new(95,265));Wait(()=>m.Selected?.Label=="摘要"&&!w.Busy,"已译摘要可直接回看");
             check(model.Calls==2,"回看已有摘要不重复送译");
+            void CheckZoom()
+            {
+                double Width()=>m.Viewport.ViewportWidth;
+                Point AtFraction(double x,double y)=>m.Paper.TranslatePoint(
+                    new Point(m.Paper.ActualWidth*x,m.Paper.ActualHeight*y),m.Viewport);
+                bool OutsidePaper()=>Canvas.GetLeft(m.SidePaper)>=Canvas.GetLeft(m.Paper)+m.Paper.Width-.1 &&
+                    Canvas.GetLeft(m.LeftPaperLane)+m.LeftPaperLane.Width<=Canvas.GetLeft(m.Paper)+.1;
+                var savedWidth=m.Paper.Width;
+                m.ZoomTo("More");m.ZoomTo("More");m.ZoomTo("More");Settle();
+                check(OutsidePaper() && Math.Abs(AtFraction(.5,0).X-Width()/2)<2,"160% 纸面居中且两侧不遮挡");
+                m.Viewport.ScrollToVerticalOffset(m.PageTop+195);Settle();
+                var pt=AtFraction(.68,.34);
+                m.ZoomTo("More",pt);Settle();
+                check((AtFraction(.68,.34)-pt).Length<2,"围绕右栏光标缩放");
+                m.ZoomTo("Less",pt);Settle();
+                check((AtFraction(.68,.34)-pt).Length<2,"光标缩放来回无漂移");
+                for(int n=0;n<4;n++)m.ZoomTo("More");
+                Settle();
+                check(m.CurrentPage==1 && m.Viewport.ScrollableWidth>0 && OutsidePaper(),"放大至 240% 保留两端平移范围");
+                m.ScrollAcross(10000);Settle();
+                check(AtFraction(.99,.3).X<=Width() && OutsidePaper(),"右边缘完整可见");
+                var place=m.CapturePosition()!;
+                m.ScrollAcross(-10000);Settle();
+                check(AtFraction(.01,.3).X>=0 && OutsidePaper(),"左边缘完整可见");
+                m.RestorePosition(place);Settle();
+                check(Math.Abs(m.CapturePosition()!.CenterX-place.CenterX)<.003,"恢复横向阅读位置");
+                m.ZoomTo("Width");Settle();
+                check(Math.Abs(m.Paper.Width-savedWidth)<1 && m.Viewport.HorizontalOffset<1,"适宽恢复并清除横向偏移");
+                w.Width=880;w.Height=615;Settle();
+                foreach(var side in new[]{0,1,2,3})
+                {
+                    m.LayoutMode.SelectedIndex=side;Settle();
+                    for(int n=0;n<7;n++)m.ZoomTo("More");
+                    Settle();
+                    check(OutsidePaper() && m.Paper.Width>Width(),"窄窗放大可平移，布局 "+side);
+                    m.ZoomTo("Page");Settle();
+                    check(OutsidePaper() && m.Paper.Height<=m.Viewport.ViewportHeight+1,"整页复位，布局 "+side);
+                    m.ZoomTo("Width"); Settle();
+                }
+                m.LayoutMode.SelectedIndex=0;w.Width=1390;w.Height=913;Settle();
+                m.Viewport.ScrollToTop();Settle();
+            }
+            CheckZoom();
             void Seam(bool zoom)
             {
                 if (zoom) {m.ZoomTo("More"); m.ZoomTo("More"); Settle(); m.Viewport.ScrollToHorizontalOffset(80); Settle();}
