@@ -11,6 +11,8 @@
 
 ![从左栏选中摘要，把图表和评论收进研究笔记的操作演示](docs/images/walkthrough.gif)
 
+**[下载 26 秒完整演示 · 1080p MP4 · 4.9 MB](https://github.com/Violet-LB/LightTranslate/raw/refs/heads/main/docs/media/lighttranslate.mp4)**
+
 *演示使用轻译的真实界面、教学论文和预置译文，操作节奏经过剪辑。*
 
 ## 从一篇论文开始
