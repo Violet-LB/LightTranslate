@@ -50,7 +50,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-reading-w
 
 ## 常见问题
 
-- **看不到页边译注。** 如果工具栏显示“关联原件”，请先选择内容一致的本地 PDF，按 Ctrl+S 记住新位置，再用 Ctrl+Shift+T 切换。Markdown 或未关联的研读存档无法显示原页。详见[阅读指南](reading-workspace.md)。
+- **如何恢复页边译注？** 原件不可用时，点“页边译注”并选择内容一致的本地 PDF。原文件改名后，重新打开同一份 PDF 也可能自动找回进度。Markdown 没有 PDF 原页。详见[阅读指南](reading-workspace.md)。
 - **换电脑后读不到旧存档。** 文献库、研读文件和凭据使用 Windows 当前用户保护。迁移前请在原账户导出需要的笔记和译文，并保留原始 PDF。仅复制程序目录或加密文件不保证可以恢复。
 - **还原失败。** 先检查 SDK 是否为 8.0.4xx，再核对包源和证书。如锁文件不匹配，核实是否有未经审查的依赖变更。不要直接删除锁文件。
 - **OCR 读不出中文。** 随包 Tesseract 数据为英文。扫描页与旋转页也可能无法直接选字，可以保留截图做笔记。
