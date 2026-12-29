@@ -193,6 +193,23 @@ internal static class SelectionChecks
                 Drag(At(left[0].Glyphs[0], .02), At(right[^1].Glyphs[^1], .9));
                 check(m.TextSelection is { Lines.Length: 3 } partial && partial.Bounds.Right < 300 &&
                     partial.Text == m.RegionText.Text, "短正文拖入对栏，页边仍保留本栏三行");
+                var oldBlock = new DocumentBlock
+                {
+                    Id = "unchanged", PageNumber = 31, Kind = DocumentBlockKind.Body,
+                    Text = "Previously combined columns", Rect = new ScreenRect(70, 137, 460, 40)
+                };
+                var currentLayout = w.Snapshot().Layout;
+                m.Display(services.Renderer, currentLayout, 31, [oldBlock], [], null,
+                    new Dictionary<string, double>(), new Dictionary<string, bool>(), new HashSet<string>(),
+                    MarginSides.Both, false, false);
+                Wait(() => m.Original.Source != null && m.TextLayer.Rows.Count > 20, "旧版合栏页面重开");
+                var untouched = w.Snapshot().Annotations.Count;
+                var picked = right[1].Glyphs[2].Bounds;
+                m.SelectAt(new(picked.CenterX, picked.CenterY));
+                Settle();
+                check(m.InlineSelection && m.TextSelection?.Bounds.Left > 300 && m.TextSelection.Lines.Length == 3 &&
+                    m.RegionText.Text == m.TextSelection.Text && w.Snapshot().Annotations.Count == untouched,
+                    "旧版跨栏正文单击只放入右栏，不改写已存笔记");
                 var tableCaption = layout.Blocks.Single(t => t.PageNumber == 31 && t.Kind == DocumentBlockKind.TableCaption);
                 var bottom = m.TextLayer.Rows.Single(l => l.Bounds.CenterY > 472 && l.Bounds.CenterY < 482);
                 var tip = bottom.Glyphs[^1].Bounds;

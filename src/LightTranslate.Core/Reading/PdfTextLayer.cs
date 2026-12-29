@@ -135,6 +135,26 @@ public sealed class PdfTextLayer
         return hits > 1 ? nearest : index;
     }
 
+    // 旧存档可能把并排两栏合成一个正文块。只在两侧各有多行、纵向重叠、
+    // 框内没有通栏行或表格单元格时，向阅读器提供两个独立的预览范围。
+    public (ScreenRect Left, ScreenRect Right)? SplitBlock(ScreenRect block)
+    {
+        ScreenRect left = default, right = default;
+        int a = 0, b = 0;
+        foreach (var line in Rows)
+        {
+            var r = line.Bounds;
+            if (r.CenterY < block.Top || r.CenterY > block.Bottom ||
+                r.CenterX < block.Left || r.CenterX > block.Right) continue;
+            if (line.Column == 0) left = a++ == 0 ? r : left.Union(r);
+            else if (line.Column == 1) right = b++ == 0 ? r : right.Union(r);
+            else return null;
+        }
+        if (a < 2 || b < 2 || left.Right >= right.Left ||
+            Math.Min(left.Bottom, right.Bottom) <= Math.Max(left.Top, right.Top)) return null;
+        return (left, right);
+    }
+
     // 选整段沿用正文分段（含首行缩进和标题边界），不按外接矩形重读相邻栏。
     public PdfTextRange? ParagraphAt(ScreenPoint point,ScreenRect block)
     {

@@ -201,7 +201,9 @@ public partial class MarginPaper
         var hit=PassageAt(ToPaper(p));
         if (_busy || TextSelection!=null || BoxModifier || hit==null || hit.Rect.IsEmpty || hit.Id==_active)
         { Hover.Visibility=Visibility.Collapsed; return; }
-        var area=ToView(hit.Rect);
+        var bounds = ColumnPreview(hit, ToPaper(p)) ?? hit.Rect;
+        if (bounds.IsEmpty) { Hover.Visibility = Visibility.Collapsed; return; }
+        var area = ToView(bounds);
         Place(Hover,area.X-1,area.Y-1);
         Hover.Width=area.Width+2;Hover.Height=area.Height+2;Hover.Visibility=Visibility.Visible;
     }

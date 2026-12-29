@@ -620,13 +620,37 @@ public partial class MarginPaper : UserControl
     {
         ClearTextSelection();
         var area=_items.Where(i=>i.Area && i.Saved && i.Bounds.Contains(new ScreenRect(p.X,p.Y,0,0))).MinBy(i=>i.Bounds.Area);
-        var selected=area?.Key ?? PassageAt(p)?.Id;
+        var block = area == null ? PassageAt(p) : null;
+        if (block != null && ColumnPreview(block, p) is { } column)
+        {
+            if (!column.IsEmpty && TextLayer.ParagraphAt(p, column) is { } portion)
+            {
+                _selectionOrigin = p;
+                _reverse = false;
+                TextSelection = portion;
+                PaintTextSelection();
+                TextAction?.Invoke("Expanded");
+            }
+            return;
+        }
+        var selected = area?.Key ?? block?.Id;
         if(selected!=null)
         {
             _previewTop=null;
             Chosen?.Invoke(selected);
         }
     }
+    private ScreenRect? ColumnPreview(DocumentBlock block, ScreenPoint point)
+    {
+        if (_page == null || block.Rect.Width < _page.Width * .45 ||
+            block.Kind is not (DocumentBlockKind.Body or DocumentBlockKind.Quote or DocumentBlockKind.ListItem or DocumentBlockKind.Code) ||
+            _items.Any(i => i.Key == block.Id && (i.Saved || i.Target.Length > 0)) ||
+            TextLayer.SplitBlock(block.Rect) is not { } pair) return null;
+        if (point.X <= pair.Left.Right + 1.5) return pair.Left;
+        if (point.X >= pair.Right.Left - 1.5) return pair.Right;
+        return ScreenRect.Empty;
+    }
+
     private DocumentBlock? PassageAt(ScreenPoint point)
     {
         var block=PageAnnotationPolicy.At(_hit,point);

@@ -43,6 +43,24 @@ public sealed class PdfTextLayerTests
     }
 
     [Fact]
+    public void LegacyCombinedBlockCanBeNarrowedWithoutModifyingTheDocument()
+    {
+        var block = new ScreenRect(10, 10, 212, 56);
+        var rows = new[]
+        {
+            Row("First"), Row("Right", 152, col: 1), Row("Next", y: 25), Row("Other", 152, 25, col: 1)
+        };
+        var layer = new PdfTextLayer(rows);
+        var parts = layer.SplitBlock(block)!.Value;
+        Assert.True(parts.Left.Right < parts.Right.Left);
+        Assert.Equal("First Next", layer.ParagraphAt(new(13, 13), parts.Left)?.Text);
+        Assert.Equal("Right Other", layer.ParagraphAt(new(155, 30), parts.Right)?.Text);
+        Assert.Null(new PdfTextLayer([.. rows, Row("Caption", 90, 40, col: -1)]).SplitBlock(block));
+        Assert.Null(layer.SplitBlock(parts.Left));
+        Assert.Null(new PdfTextLayer([.. rows.Take(2)]).SplitBlock(block));
+    }
+
+    [Fact]
     public void DragInsideWordMayStartOrStopMidway()
     {
         var layer = new PdfTextLayer([Row("Early diagnosis")]);
