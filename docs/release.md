@@ -1,6 +1,6 @@
 # Windows 发布
 
-1. 在干净的 Windows x64 工作副本按 [README](../README.md) 完成构建和离线验证。检查本次提交、版本变动、第三方声明和安装图标。
+1. 在干净的 Windows x64 工作副本按 [构建指南](getting-started.md) 完成构建和离线验证。检查本次提交、版本变动、第三方声明和安装图标。
 2. 校对 [应用项目](../src/LightTranslate.App/LightTranslate.App.csproj) 中的 VersionPrefix 与 [清单](../src/LightTranslate.App/app.manifest) 的四段版本。保留 [Inno 安装脚本](../packaging/LightTranslate.iss) 的 AppId、按用户安装目录和升级约定。
 3. 另备 Inno Setup 7，含简体中文语言文件和签名可验证的编译器。将环境变量 `LT_ISCC` 设为 ISCC.exe 的完整路径。确保 NuGet 可提供匹配当前 SDK 的 win-x64 运行时包。仅验证通用开发包源并不覆盖运行时包。
 
