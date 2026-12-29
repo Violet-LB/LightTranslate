@@ -1,0 +1,112 @@
+using LightTranslate.Core.Documents;
+using LightTranslate.Core.Geometry;
+using LightTranslate.Core.Reading;
+
+namespace LightTranslate.Core.Tests.Reading;
+
+public sealed class MethodGuideTests
+{
+    private static DocumentBlock B(int order, DocumentBlockKind kind, string text, int page = 1,
+        int x = 30, int y = 100, int width = 490, int height = 30) => new()
+    {
+        Id = $"block-{order}", ReadingOrder = order, PageNumber = page, Kind = kind,
+        Text = text, Rect = new ScreenRect(x, y, width, height)
+    };
+
+    private static DocumentLayout Sample() => new()
+    {
+        Blocks =
+        [
+            B(1, DocumentBlockKind.Abstract, "Existing approaches struggle with missing notes.") with
+            { Translation = "已有方法难以处理缺失的记录。" },
+            B(2, DocumentBlockKind.Figure, "", 1, 35, 190, 470, 90),
+            B(3, DocumentBlockKind.FigureCaption, "Figure 1. Accuracy comparison on the test set.", 1, 30, 287),
+            B(4, DocumentBlockKind.Figure, "", 3, 25, 90, 510, 220),
+            B(5, DocumentBlockKind.FigureCaption, "Fig. 2. Overview of the proposed retrieval pipeline.", 3, 20, 322, 520),
+            B(6, DocumentBlockKind.Heading, "3 Methods", 3),
+            B(7, DocumentBlockKind.Body, "Given a sentence, the input is a sequence of token IDs.", 3),
+            B(8, DocumentBlockKind.Body, "As shown in Figure 2, our encoder combines the sentence and its context.", 3),
+            B(9, DocumentBlockKind.Body, "We train with a contrastive loss but remove the training head at inference.", 4),
+            B(10, DocumentBlockKind.Body, "The decoder outputs a ranked list of the closest matches.", 4),
+            B(11, DocumentBlockKind.Heading, "4 Evaluation", 5),
+            B(12, DocumentBlockKind.Body, "An ablation study compares retrieval accuracy against two baselines.", 5),
+            B(13, DocumentBlockKind.Heading, "Limitations", 6),
+            B(14, DocumentBlockKind.Body, "The evaluation only covers English and may not generalize.", 6),
+            B(15, DocumentBlockKind.Heading, "References", 7),
+            B(16, DocumentBlockKind.Heading, "9 Other Methods", 8),
+            B(17, DocumentBlockKind.Body, "An unrelated reference claims its encoder has an excellent output.", 9)
+        ]
+    };
+
+    [Fact]
+    public void PrefersTheMethodFigureAndKeepsSourcesTraceable()
+    {
+        var layout = Sample();
+        var choice = MethodGuide.Figures(layout).First();
+        Assert.Equal("图 2", choice.Label);
+        Assert.Equal("block-4", choice.Graphic?.Id);
+        var label = new DiagramLabel(1, "encoder", new(.1, .1, .2, .1));
+        var map = MethodGuide.Build(layout, choice, [label]);
+        Assert.InRange(map.Sources.Count, 6, 12);
+        Assert.Contains(map.Sources, s => s.BlockId == "block-8" && s.Kind == "正文提图");
+        Assert.DoesNotContain(map.Sources, s => s.Page >= 7);
+        Assert.Equal(6, map.Local.Steps.Count);
+        Assert.Contains(map.Local.Steps, s => s.Title == "输入" && s.Source?.BlockId == "block-7");
+        Assert.Contains(map.Local.Steps, s => s.Title == "核心方法" && s.Label == label);
+        Assert.Contains(map.Local.Steps, s => s.Title == "训练与使用" && s.Source?.BlockId == "block-9");
+        Assert.Contains(map.Local.Steps, s => s.Title == "输出" && s.Source?.BlockId == "block-10");
+        Assert.Contains(map.Local.Steps, s => s.Title == "验证" && s.Source?.BlockId == "block-12");
+        Assert.Contains("缺失", map.Local.Steps[0].Answer);
+        Assert.Equal("block-8", map.Related(label).First().BlockId);
+        Assert.All(map.Local.Steps, s => Assert.Contains(s.Quote, layout.Blocks.Single(b => b.Id == s.Source!.BlockId).Text));
+        Assert.Contains("第 3 页", map.Local.ForNote(choice.Label));
+    }
+
+    [Fact]
+    public void PairsTwoColumnsIndependentlyAndDoesNotInventAnImage()
+    {
+        var layout = new DocumentLayout
+        {
+            Blocks =
+            [
+                B(1, DocumentBlockKind.Figure, "", 1, 15, 90, 225, 120),
+                B(2, DocumentBlockKind.Figure, "", 1, 320, 90, 225, 120),
+                B(3, DocumentBlockKind.FigureCaption, "图 2 训练流程", 1, 325, 219, 214),
+                B(4, DocumentBlockKind.FigureCaption, "图 1 输入", 1, 20, 219, 219),
+                B(5, DocumentBlockKind.FigureCaption, "图 3 只有图注", 2)
+            ]
+        };
+        var choices = MethodGuide.Figures(layout);
+        Assert.Equal("block-2", choices.Single(f => f.Label == "图 2").Id);
+        Assert.Equal("block-1", choices.Single(f => f.Label == "图 1").Id);
+        Assert.Null(choices.Single(f => f.Label == "图 3").Graphic);
+    }
+
+    [Fact]
+    public void MissingEvidenceAndCancelledWorkHaveExplicitOutcomes()
+    {
+        var doc = new DocumentLayout();
+        var empty = MethodGuide.Build(doc, null, []);
+        Assert.Empty(empty.Sources);
+        Assert.All(empty.Local.Steps, step => { Assert.Null(step.Source); Assert.Empty(step.Quote); });
+        Assert.Throws<OperationCanceledException>(() => MethodGuide.Build(Sample(), null, [], new(true)));
+    }
+
+    [Fact]
+    public void LabelsUseActualFigureCoordinatesAndSplitWideNodeGaps()
+    {
+        var glyphs = new[]
+        {
+            new PdfGlyph("outside", new(10, 70, 32, 10), WordStart: true),
+            new PdfGlyph("Cross", new(65, 70, 30, 10), WordStart: true),
+            new PdfGlyph("attention", new(99, 70, 44, 10), true, true),
+            new PdfGlyph("Decoder", new(182, 70, 38, 10), true, true)
+        };
+        var layer = new PdfTextLayer([new(new(10, 70, 220, 10), glyphs, 0, 0)]);
+        var labels = DiagramLabel.FromPage(layer, new(60, 45, 200, 100));
+        Assert.Equal(["Cross attention", "Decoder"], labels.Select(l => l.Text));
+        Assert.Equal(.025, labels[0].Box.Left, 6);
+        Assert.Equal(.25, labels[1].Box.Top, 6);
+        Assert.Equal(.8, labels[1].Box.Right, 6);
+    }
+}
