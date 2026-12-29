@@ -31,11 +31,8 @@ try {
     & $dotnetCommand build 'LightTranslate.sln' --configuration $Configuration --no-restore
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    $testArgs = @()
-    if ($env:GITHUB_ACTIONS -eq 'true') {
-        # Keep the short streaming-timeout tests independent of unrelated test collections on hosted runners.
-        $testArgs = @('-m:1', '--', 'xUnit.ParallelizeTestCollections=false')
-    }
+    # Keep the short streaming timeout checks independent of unrelated collections on all machines.
+    $testArgs = @('-m:1', '--', 'xUnit.ParallelizeTestCollections=false')
     & $dotnetCommand test 'LightTranslate.sln' --configuration $Configuration --no-build --no-restore @testArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

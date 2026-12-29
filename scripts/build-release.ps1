@@ -161,7 +161,10 @@ try {
         'Release',
         '--no-build',
         '--no-restore',
-        "-p:Version=$Version"
+        "-p:Version=$Version",
+        '-m:1',
+        '--',
+        'xUnit.ParallelizeTestCollections=false'
     )
 
     Invoke-CheckedCommand -Command $dotnetCommand -Arguments @(
