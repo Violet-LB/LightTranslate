@@ -1,3 +1,5 @@
+using System.Windows;
+using System.Windows.Media.Imaging;
 using LightTranslate.Core.Documents;
 using PDFtoImage;
 using SkiaSharp;
@@ -12,8 +14,8 @@ namespace LightTranslate.Infrastructure.Documents;
 /// 同一个文档句柄不可跨线程并发使用，因此这里同时做两件事：
 /// ① 每次渲染都新开一个只读 FileStream（不共享句柄）；② 用一把静态锁把渲染串行化
 /// （不同 <see cref="PdfPageRenderer"/> 实例也必须互斥，锁因此是静态的）。
-/// 位图本身体积不大（A4/144 DPI ≈ 680 KiB），按 path+页码+DPI 缓存最近 4 页，
-/// 淘汰是最久未使用（O(1)），避免翻页时反复付 150–210 ms 的渲染代价。
+/// 导出等操作按路径、页码和 DPI 复用最近的原始像素。连续阅读已维护相邻页缓存，
+/// 直接生成显示位图，避免在两个缓存里同时持有大幅原页。
 /// </summary>
 public sealed class PdfPageRenderer : IDocumentPageRenderer
 {
@@ -84,6 +86,36 @@ public sealed class PdfPageRenderer : IDocumentPageRenderer
 
         AddCached(key, bitmap);
         return bitmap;
+    }
+
+    /// <summary>
+    /// 连续阅读用的冻结页位图。调用方持有缓存，渲染器只在拷贝期间保留原始像素。
+    /// </summary>
+    public BitmapSource? RenderForReading(string path, int pageNumber, double scale, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (pageNumber < 1 || !TryPrepare(path, out var normalized, out _)) return null;
+        using var source = RenderBitmap(normalized, pageNumber, ToDpi(scale), token);
+        token.ThrowIfCancellationRequested();
+        if (source is null || source.Width <= 0 || source.Height <= 0) return null;
+
+        var pixels = ToBgra(source, out var ownsBitmap);
+        try
+        {
+            if (pixels.ColorType != SKColorType.Bgra8888 || pixels.GetPixels() == IntPtr.Zero) return null;
+            var width = pixels.Width;
+            var height = pixels.Height;
+            var stride = pixels.RowBytes;
+            var bytes = checked((height - 1) * stride + width * 4);
+            var image = new WriteableBitmap(width, height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null);
+            image.WritePixels(new Int32Rect(0, 0, width, height), pixels.GetPixels(), bytes, stride);
+            image.Freeze();
+            return image;
+        }
+        finally
+        {
+            if (ownsBitmap) pixels.Dispose();
+        }
     }
 
     /// <summary>
@@ -257,10 +289,13 @@ public sealed class PdfPageRenderer : IDocumentPageRenderer
     }
 
     /// <summary>真正调用 PDFium；调用点必须持有 <see cref="RenderGate"/>。</summary>
-    private static SKBitmap? RenderBitmap(string path, int pageNumber, int dpi)
+    private static SKBitmap? RenderBitmap(
+        string path, int pageNumber, int dpi, CancellationToken token = default)
     {
         lock (RenderGate)
         {
+            // 等待其他页面退出 PDFium 时，读者可能已经跳到远处或关掉文档。
+            token.ThrowIfCancellationRequested();
             try
             {
                 using var stream = new FileStream(

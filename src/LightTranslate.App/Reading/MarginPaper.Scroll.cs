@@ -177,6 +177,8 @@ public partial class MarginPaper
             },token);
             var image=Task.Run(()=>
             {
+                if (renderer is Infrastructure.Documents.PdfPageRenderer pdf)
+                    return pdf.RenderForReading(book.SourcePath, page.PageNumber, scale, token);
                 var bitmap=renderer.RenderPage(book.SourcePath,DocumentKind.Pdf,page.PageNumber,scale);
                 token.ThrowIfCancellationRequested();
                 return DocumentPageView.CreateBitmap(bitmap);

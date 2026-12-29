@@ -162,6 +162,38 @@ public sealed class PdfVectorPageWriterTests : IDisposable
         Assert.Contains("按原文排版的中文译文", document.GetPage(1).Text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(1.75)]
+    [InlineData(3.35)]
+    public async Task ReaderBitmapIsFrozenAndMatchesTheRawPage(double scale)
+    {
+        var path = CreateSourcePdf();
+        var renderer = new PdfPageRenderer();
+        var raw = renderer.RenderPage(path, DocumentKind.Pdf, 1, scale);
+        Assert.NotNull(raw);
+        var shown = await Task.Run(() => renderer.RenderForReading(path, 1, scale, default));
+        Assert.NotNull(shown);
+        Assert.True(shown.IsFrozen);
+        Assert.Equal(raw.WidthPixels, shown.PixelWidth);
+        Assert.Equal(raw.HeightPixels, shown.PixelHeight);
+        var pixels = new byte[raw.Pixels.Length];
+        shown.CopyPixels(pixels, raw.Stride, 0);
+        Assert.True(pixels.AsSpan().SequenceEqual(raw.Pixels));
+        Assert.Same(raw, renderer.RenderPage(path, DocumentKind.Pdf, 1, scale));
+    }
+
+    [Fact]
+    public void ReaderRejectsInvalidOrCancelledPageRequests()
+    {
+        var path = CreateSourcePdf();
+        var renderer = new PdfPageRenderer();
+        Assert.Null(renderer.RenderForReading(path, 0, 1.5, default));
+        Assert.Null(renderer.RenderForReading(path, 2, 1.5, default));
+        Assert.Null(renderer.RenderForReading(Path.Combine(_directory, "missing.pdf"), 1, 1.5, default));
+        Assert.Throws<OperationCanceledException>(() =>
+            renderer.RenderForReading(path, 1, 1.5, new CancellationToken(true)));
+    }
+
     private static bool VectorFontAvailable() =>
         File.Exists(@"C:\Windows\Fonts\Deng.ttf") ||
         File.Exists(@"C:\Windows\Fonts\simkai.ttf") ||
