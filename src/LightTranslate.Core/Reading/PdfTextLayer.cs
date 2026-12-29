@@ -24,35 +24,46 @@ public sealed class PdfTextLayer
     // 以 PDF 点为单位。只在文字行内起选，拖至字间、行末空白时允许吸附。
     public PdfCaret? Hit(ScreenPoint point, int? fromRow = null)
     {
-        if (fromRow is { } index && (uint)index>=Rows.Count) return null;
+        if (fromRow is { } index && (uint)index >= Rows.Count) return null;
         var best = -1;
         var cost = double.PositiveInfinity;
-        for (var i=0; i<Rows.Count; i++)
+        var offset = 0;
+        for (var i = 0; i < Rows.Count; i++)
         {
             var line = Rows[i];
             // 锁定起笔栏。光标越过栏缝时仍在本栏按垂直位置找最近的一行。
-            if (fromRow is { } origin && line.Column!=Rows[origin].Column) continue;
+            if (fromRow is { } origin && line.Column != Rows[origin].Column) continue;
             var box = line.Bounds;
-            var dy = Math.Abs(point.Y-box.CenterY);
-            var dx = Math.Max(0,Math.Max(box.Left-point.X,point.X-box.Right));
-            if (fromRow==null && (dy>box.Height*.5+Math.Clamp(box.Height*.25,1.25,3) ||
-                dx>Math.Clamp(box.Height*.45,2,5))) continue;
+            var dy = Math.Abs(point.Y - box.CenterY);
+            var dx = Math.Max(0, Math.Max(box.Left - point.X, point.X - box.Right));
+            if (fromRow == null && (dy > box.Height * .5 + Math.Clamp(box.Height * .25, 1.25, 3) ||
+                dx > Math.Clamp(box.Height * .45, 2, 5))) continue;
 
-            // 选到本栏短行的末尾时，不能因为隔栏恰好有一行更宽的文字就跳去另一栏。
-            var outside = Math.Max(0,dy-box.Height*.5);
-            var score = outside*2 + dy*.28 + Math.Min(dx,28)*(fromRow==null?.28:.06);
-            if (score<cost) { cost=score; best=i; }
+            var outside = Math.Max(0, dy - box.Height * .5);
+            var score = outside * 2 + dy * .28 + Math.Min(dx, 28) * (fromRow == null ? .28 : .06);
+            if (score >= cost) continue;
+            if (fromRow == null)
+            {
+                var glyphs = line.Glyphs;
+                var next = OffsetAt(glyphs, point.X);
+                // 公式、上标和正文的行框有时重叠。当前行是空白时继续找下面的字形。
+                if (next > 0 && next < glyphs.Length &&
+                    point.X - glyphs[next - 1].Bounds.Right > Math.Max(4, box.Height * .68) &&
+                    glyphs[next].Bounds.Left - point.X > Math.Max(4, box.Height * .68)) continue;
+                offset = next;
+            }
+            cost = score;
+            best = i;
         }
-        if (best<0) return null;
-        var glyphs=Rows[best].Glyphs;
-        var offset=0;
-        while (offset<glyphs.Length && point.X>glyphs[offset].Bounds.CenterX) offset++;
-        if (fromRow==null && offset>0 && offset<glyphs.Length)
-        {
-            var blank=Math.Min(point.X-glyphs[offset-1].Bounds.Right,glyphs[offset].Bounds.Left-point.X);
-            if (blank>Math.Max(4,Rows[best].Bounds.Height*.68)) return null;
-        }
-        return new PdfCaret(best,offset);
+        if (best < 0) return null;
+        return new PdfCaret(best, fromRow == null ? offset : OffsetAt(Rows[best].Glyphs, point.X));
+    }
+
+    private static int OffsetAt(PdfGlyph[] glyphs, double x)
+    {
+        var offset = 0;
+        while (offset < glyphs.Length && x > glyphs[offset].Bounds.CenterX) offset++;
+        return offset;
     }
 
     public PdfTextRange? WordAt(ScreenPoint point)

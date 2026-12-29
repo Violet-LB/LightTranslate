@@ -97,6 +97,17 @@ public sealed class PdfTextLayerTests
     }
 
     [Fact]
+    public void AGapInAnOverlappingLineMustNotConsumeARealWord()
+    {
+        var formula = Row("A              B", 10, 10);
+        var prose = Row("visible", 40, 11);
+        var layer = new PdfTextLayer([formula, prose]);
+        Assert.Equal("visible", layer.WordAt(new(55, 14))?.Text);
+        Assert.Null(new PdfTextLayer([formula]).Hit(new(55, 14)));
+        Assert.Equal(0, layer.Hit(new(55, 14), 0)?.Row);
+    }
+
+    [Fact]
     public void DoubleClickDoesNotAttachAdjacentPercentSignToProse()
     {
         var layer = new PdfTextLayer([Row("ratio%")]);
