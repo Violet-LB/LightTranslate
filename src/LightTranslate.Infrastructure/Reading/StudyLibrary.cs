@@ -84,6 +84,7 @@ public sealed partial class StudyLibrary(string root)
         {
             Directory.CreateDirectory(_root);
             File.WriteAllText(path, "pause");
+            ClearSearchText();
         }
         else if (File.Exists(path)) File.Delete(path);
     }
@@ -223,6 +224,7 @@ public sealed partial class StudyLibrary(string root)
             };
             Write(VersionPath(id, slot), data, token);
             Write(Index(id), item, token);
+            ForgetSearchText(id);
             return item;
         }
     }

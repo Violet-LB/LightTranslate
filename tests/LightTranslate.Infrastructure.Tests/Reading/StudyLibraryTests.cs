@@ -148,6 +148,29 @@ public sealed class StudyLibraryTests : IDisposable
     }
 
     [Fact]
+    public void SearchBuffersOnlyAnActiveSearchAndObservesEditsFromOtherWindows()
+    {
+        var prior = _library.Save(Document("before"), null, true);
+        Assert.Single(_library.Search([prior], "90091", default));
+        Assert.Equal(1, _library.BufferedDocumentCount);
+        var again = new StudyLibrary(_folder);
+        var after = again.Save(new(ReadingSnapshot.FromText("Adjusted text in another window.", "before"), null),
+            prior, true);
+        Assert.Empty(_library.Search([prior], "90091", default));
+        Assert.Single(_library.Search([after], "Adjusted", default));
+        _library.SetPaused(true);
+        Assert.Equal(0, _library.BufferedDocumentCount);
+        Assert.Single(_library.Search([after], "Adjusted", default));
+        Assert.Equal(0, _library.BufferedDocumentCount);
+        _library.SetPaused(false);
+        Assert.Single(_library.Search([after], "Adjusted", default));
+        Assert.Equal(1, _library.BufferedDocumentCount);
+        Assert.Single(_library.Search([after], "", default));
+        Assert.Equal(0, _library.BufferedDocumentCount);
+        Assert.Throws<OperationCanceledException>(() => _library.Search([after], "abc", new(true)).ToArray());
+    }
+
+    [Fact]
     public void SearchNeverStoresPlaintextAndSurvivesRestart()
     {
         var title = "unique-material-917123";

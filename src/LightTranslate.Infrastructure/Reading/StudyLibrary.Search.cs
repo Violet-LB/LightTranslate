@@ -11,6 +11,9 @@ public sealed partial class StudyLibrary
     {
         var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var cache = terms.Length > 0 && !Paused;
+        if (!cache) ClearSearchText();
+        var epoch = Volatile.Read(ref _searchEpoch);
         foreach (var item in entries)
         {
             token.ThrowIfCancellationRequested();
@@ -25,7 +28,7 @@ public sealed partial class StudyLibrary
             }
 
             Passage[] passages;
-            try { passages = ReadPassages(item.Id, token); }
+            try { passages = ReadPassages(item, token, epoch, cache); }
             catch (Exception error) when (StorageError(error)) { continue; }
             if (Locate(item, passages, needed, token) is { } match) yield return match;
         }
@@ -61,8 +64,6 @@ public sealed partial class StudyLibrary
         var excerpt = ReadingGuide.Snippet(target.Text, first, 96);
         return new(item, context + "　" + excerpt, target.Block, target.Image, target.Element);
     }
-
-    private Passage[] ReadPassages(Guid id, CancellationToken token) => ExtractPassages(Load(id), token).ToArray();
 
     private static IEnumerable<Passage> ExtractPassages(StudyData data, CancellationToken token)
     {

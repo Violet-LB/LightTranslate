@@ -22,6 +22,12 @@ public partial class LibraryPanel : UserControl
     {
         InitializeComponent();
         SizeChanged+=(_,_)=>FitTopics();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) return;
+            _query?.Cancel();
+            Library?.ClearSearchText();
+        };
     }
 
     internal async Task RefreshAsync(bool notebooks, bool reset = false,string? requestedTopic=null)
