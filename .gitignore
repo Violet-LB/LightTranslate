@@ -75,5 +75,6 @@ Studies/
 *.xlsx
 *.pdf
 !assets/examples/Recall-example.pdf
+!assets/examples/Method-example.pdf
 !tests/assets/paper-margins.pdf
 !tests/assets/selection-test.pdf
