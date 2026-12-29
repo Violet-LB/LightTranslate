@@ -1,0 +1,140 @@
+using System.Text;
+using LightTranslate.Core.Documents;
+using LightTranslate.Core.Geometry;
+
+namespace LightTranslate.Core.Reading;
+
+/// <summary>当前页的字形与阅读顺序。一个字形可含多个 Unicode 码位，例如 PDF 连字。</summary>
+public readonly record struct PdfGlyph(string Text, ScreenRect Bounds, bool SpaceBefore = false, bool WordStart = false);
+public sealed record PdfLine(ScreenRect Bounds, PdfGlyph[] Glyphs, int Paragraph, int Column);
+public readonly record struct PdfCaret(int Row, int Offset);
+public sealed record PdfTextRange(string Text, ScreenRect[] Lines)
+{
+    public ScreenRect Bounds => Lines.Aggregate((a,b) => a.Union(b));
+}
+
+public sealed class PdfTextLayer
+{
+    public static readonly PdfTextLayer Empty = new([]);
+    public IReadOnlyList<PdfLine> Rows { get; }
+
+    public PdfTextLayer(IEnumerable<PdfLine> lines) =>
+        Rows = lines.Where(l => l.Glyphs.Length>0 && !l.Bounds.IsEmpty).ToArray();
+
+    // 以 PDF 点为单位。只在文字行内起选，拖至字间、行末空白时允许吸附。
+    public PdfCaret? Hit(ScreenPoint point, int? fromRow = null)
+    {
+        if (fromRow is { } index && (uint)index>=Rows.Count) return null;
+        var best = -1;
+        var cost = double.PositiveInfinity;
+        for (var i=0; i<Rows.Count; i++)
+        {
+            var line = Rows[i];
+            // 锁定起笔栏。光标越过栏缝时仍在本栏按垂直位置找最近的一行。
+            if (fromRow is { } origin && line.Column!=Rows[origin].Column) continue;
+            var box = line.Bounds;
+            var dy = Math.Abs(point.Y-box.CenterY);
+            var dx = Math.Max(0,Math.Max(box.Left-point.X,point.X-box.Right));
+            if (fromRow==null && (dy>box.Height*.5+Math.Clamp(box.Height*.25,1.25,3) ||
+                dx>Math.Clamp(box.Height*.45,2,5))) continue;
+
+            // 选到本栏短行的末尾时，不能因为隔栏恰好有一行更宽的文字就跳去另一栏。
+            var outside = Math.Max(0,dy-box.Height*.5);
+            var score = outside*2 + dy*.28 + Math.Min(dx,28)*(fromRow==null?.28:.06);
+            if (score<cost) { cost=score; best=i; }
+        }
+        if (best<0) return null;
+        var glyphs=Rows[best].Glyphs;
+        var offset=0;
+        while (offset<glyphs.Length && point.X>glyphs[offset].Bounds.CenterX) offset++;
+        if (fromRow==null && offset>0 && offset<glyphs.Length)
+        {
+            var blank=Math.Min(point.X-glyphs[offset-1].Bounds.Right,glyphs[offset].Bounds.Left-point.X);
+            if (blank>Math.Max(4,Rows[best].Bounds.Height*.68)) return null;
+        }
+        return new PdfCaret(best,offset);
+    }
+
+    public PdfTextRange? WordAt(ScreenPoint point)
+    {
+        if (Hit(point) is not { } hit) return null;
+        var chars=Rows[hit.Row].Glyphs;
+        var index=Math.Min(hit.Offset,chars.Length-1);
+        if (index>0 && Math.Abs(chars[index-1].Bounds.CenterX-point.X) <
+            Math.Abs(chars[index].Bounds.CenterX-point.X)) index--;
+        var first=index;
+        var last=index;
+        bool Letter(int n) => n>=0 && n<chars.Length &&
+            (char.IsLetterOrDigit(chars[n].Text,0) || chars[n].Text=="_") &&
+            !DocumentTextBlockBuilder.IsCjk(chars[n].Text[0]);
+        bool Part(int n) => Letter(n) ||
+            (chars[n].Text is "-" or "‐" or "‑" or "'" or "’" or "." && Letter(n-1) && Letter(n+1) &&
+             !chars[n].SpaceBefore && !chars[n+1].SpaceBefore);
+        // 脚注数字、紧排的图内标签可能没有可见空隙。双击仍应尊重原文件里的词边界。
+        bool BreakBefore(int n) => chars[n].SpaceBefore || chars[n].WordStart && Letter(n-1) && Letter(n);
+        if (Part(index))
+        {
+            while (first>0 && !BreakBefore(first) && Part(first-1)) first--;
+            while (last+1<chars.Length && !BreakBefore(last+1) && Part(last+1)) last++;
+            if (last+1<chars.Length && !chars[last+1].SpaceBefore && chars[last+1].Text is "%" or "％") last++;
+        }
+        return Select(new(hit.Row,first),new(hit.Row,last+1));
+    }
+
+    // 选整段沿用正文分段（含首行缩进和标题边界），不按外接矩形重读相邻栏。
+    public PdfTextRange? ParagraphAt(ScreenPoint point,ScreenRect block)
+    {
+        if (block.IsEmpty || Hit(point) is not { } hit) return null;
+        bool Inside(PdfLine line) => line.Column==Rows[hit.Row].Column &&
+            line.Bounds.CenterY>=block.Top && line.Bounds.CenterY<=block.Bottom &&
+            line.Bounds.CenterX>=block.Left && line.Bounds.CenterX<=block.Right;
+        if (!Inside(Rows[hit.Row])) return null;
+        var first=hit.Row;
+        var last=hit.Row;
+        while (first>0 && Inside(Rows[first-1])) first--;
+        while (last+1<Rows.Count && Inside(Rows[last+1])) last++;
+        return Select(new(first,0),new(last,Rows[last].Glyphs.Length));
+    }
+
+    public PdfTextRange? Select(PdfCaret start,PdfCaret end)
+    {
+        if (start==end || (uint)start.Row>=Rows.Count || (uint)end.Row>=Rows.Count) return null;
+        if (Rows[start.Row].Column!=Rows[end.Row].Column) return null;
+        if (start.Row>end.Row || start.Row==end.Row && start.Offset>end.Offset)
+            (start,end)=(end,start);
+        var ranges=new List<ScreenRect>();
+        var result=new StringBuilder();
+        var paragraph=new List<string>();
+        var previous=-1;
+        void Flush()
+        {
+            if (paragraph.Count==0) return;
+            if (result.Length>0) result.Append("\n\n");
+            result.Append(DocumentTextBlockBuilder.BuildParagraphText(paragraph));
+            paragraph.Clear();
+        }
+        for(int i=start.Row;i<=end.Row;i++)
+        {
+            var row=Rows[i];
+            var chars=row.Glyphs;
+            int from=i==start.Row ? Math.Clamp(start.Offset,0,chars.Length) : 0;
+            int to=i==end.Row ? Math.Clamp(end.Offset,0,chars.Length) : chars.Length;
+            if (from>=to) continue;
+            if (row.Column!=Rows[start.Row].Column) continue;
+            if (row.Paragraph!=previous) Flush();
+            var line=new StringBuilder();
+            var bounds=chars[from].Bounds;
+            for(int j=from;j<to;j++)
+            {
+                if (j>from && chars[j].SpaceBefore) line.Append(' ');
+                line.Append(chars[j].Text);
+                bounds=bounds.Union(chars[j].Bounds);
+            }
+            ranges.Add(ScreenRect.FromBounds(bounds.Left,row.Bounds.Top,bounds.Right,row.Bounds.Bottom));
+            paragraph.Add(line.ToString());
+            previous=row.Paragraph;
+        }
+        Flush();
+        return result.Length==0 ? null : new PdfTextRange(result.ToString(),ranges.ToArray());
+    }
+}
