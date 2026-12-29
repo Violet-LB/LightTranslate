@@ -230,6 +230,40 @@ internal static class SelectionChecks
             var t=Stopwatch.StartNew();
             while(t.ElapsedMilliseconds<System.Windows.Forms.SystemInformation.DoubleClickTime+90) {pump();Thread.Sleep(8);}
             check(model.Calls==0 && requests.Count==2&&requests[^1]=="classifiers","双击无整段提交");
+            void Adjust(Point to)
+            {
+                m.BeginGesture(to, false, false, adjust: true);
+                m.EndGesture(to);
+                Settle();
+            }
+            Adjust(a);
+            check(m.TextSelection?.Text == "Two classifiers" && m.TextTools.IsVisible, "Shift 单击向左补齐一个词");
+            check(w.PaperTextKey(Key.Right, ModifierKeys.Shift) && m.TextSelection?.Text == "wo classifiers",
+                "向右收短当前左边界");
+            check(w.PaperTextKey(Key.Left, ModifierKeys.Shift) && m.TextSelection?.Text == "Two classifiers",
+                "方向键逐字恢复选区");
+            Adjust(At(following.Glyphs[^1], .9));
+            var adjustingKey = m.Selected?.Key;
+            check(m.InlineSelection && m.RegionText.Text == multi && m.TextSelection?.Text == multi,
+                "从双击单词扩展到两行，页边选文同步");
+            Adjust(b);
+            check(m.InlineSelection && m.Selected?.Key == adjustingKey && m.RegionText.Text == "Two classifiers" &&
+                w.PaperTextKey(Key.C, ModifierKeys.Control) && copies.Last() == m.RegionText.Text,
+                "多行选文缩至单行时，复制与页边内容一致");
+            check(w.PaperTextKey(Key.Down, ModifierKeys.Shift) && m.TextSelection?.Lines.Length == 2,
+                "Shift 向下扩展到下一行");
+            check(w.PaperTextKey(Key.Up, ModifierKeys.Shift) && m.TextSelection?.Lines.Length == 1,
+                "Shift 向上收回上一行");
+            check(w.PaperTextKey(Key.Escape, ModifierKeys.None) && m.TextSelection == null &&
+                model.Calls == 0 && requests.Count == 2, "开启选中即译时调整不重复发送");
+            m.BeginGesture(word, false, true);
+            m.EndGesture(word);
+            Adjust(a);
+            t.Restart();
+            while (t.ElapsedMilliseconds < System.Windows.Forms.SystemInformation.DoubleClickTime + 60)
+            { pump(); Thread.Sleep(8); }
+            check(m.TextSelection?.Text == "Two classifiers" && requests.Count == 2 && model.Calls == 0,
+                "微调取消双击原词的待发送任务");
             m.Auto.IsChecked=false;
             Drag(a,c); check(m.TextSelection?.Text.StartsWith("Two classifiers")==true,"行末选择");
             Drag(a,b);Click(m.MarkText);check(m.RegionText.IsVisible && m.RegionText.Text.StartsWith("Two classifiers") &&
@@ -265,6 +299,8 @@ internal static class SelectionChecks
                 !m.TextSelection.Text.Contains("Index Terms"),"选整段到摘要末尾，排除关键词和邻栏");
             Drag(a,At(following.Glyphs[^1],.9));
             check(m.InlineSelection && !m.TextTools.IsVisible && m.RegionText.Text==multi,"跨行松手即入页边，不遮字");
+            Adjust(b);
+            Adjust(At(following.Glyphs[^1], .9));
             check(w.PaperTextKey(Key.Enter,ModifierKeys.Control),"Ctrl+Enter 翻译选文");
             Wait(()=>!w.Busy && m.Selected is { Saved:true, Target:"分类器" },"划选直接译到页边");
             check(model.Source==multi && model.Calls==2,"只提交选中字符一次");

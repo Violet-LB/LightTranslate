@@ -20,6 +20,7 @@ public partial class MarginPaper
     internal event Action<string>? TextAction;
     private PdfCaret? _anchor, _end;
     private bool _wordPress, _dragged, _reverse, _forceBox;
+    private bool _adjusting;
     private ScreenPoint _selectionOrigin;
     private readonly DispatcherTimer _scrollWhileSelecting = new(DispatcherPriority.Input)
         { Interval=TimeSpan.FromMilliseconds(32) };
@@ -141,19 +142,33 @@ public partial class MarginPaper
         if (Original.Source==null) return;
         var p=e.GetPosition(Overlay);
         Viewport.Focus();
-        if (!BoxModifier && e.ClickCount==3)
+        var adjust = Keyboard.Modifiers == ModifierKeys.Shift && TextSelection != null && !_busy;
+        if (!BoxModifier && !adjust && e.ClickCount==3)
         {
             ClearTextSelection();
             _selectionOrigin=ToPaper(p);
             if (ExpandPassage()) { e.Handled=true;return; }
         }
         if (!Overlay.CaptureMouse()) return;
-        BeginGesture(p,BoxModifier,e.ClickCount==2);
+        BeginGesture(p, BoxModifier, e.ClickCount == 2, adjust);
         e.Handled=true;
     }
 
-    internal void BeginGesture(Point p,bool box,bool doubleClick)
+    internal void BeginGesture(Point p, bool box, bool doubleClick, bool adjust = false)
     {
+        if (adjust && !_busy && !box && TextSelection is { } range &&
+            TextLayer.Hit(ToPaper(p), range.Start.Row) is { } at)
+        {
+            _clickDelay.Stop();
+            _press = _dragged = _adjusting = true;
+            _from = p;
+            _end = null;
+            _anchor = FixedEdge(range, at);
+            TextTools.Visibility = Visibility.Collapsed;
+            Hover.Visibility = Visibility.Collapsed;
+            ExtendGesture(p);
+            return;
+        }
         ClearTextSelection();
         _press=true;
         _from=p;
@@ -202,9 +217,11 @@ public partial class MarginPaper
         {
             var position=TextLayer.Hit(ToPaper(p),anchor.Row);
             if (position is not { } end || _end==end) return;
-            _reverse=end.Row<anchor.Row || end.Row==anchor.Row && end.Offset<anchor.Offset;
-            _end=end;
-            TextSelection=TextLayer.Select(anchor,end);
+            _end = end;
+            var selection = TextLayer.Select(anchor, end);
+            if (_adjusting && selection == null) return;
+            _reverse = end.Row < anchor.Row || end.Row == anchor.Row && end.Offset < anchor.Offset;
+            TextSelection = selection;
             PaintTextSelection();
         }
         else if (!_busy)
@@ -214,6 +231,49 @@ public partial class MarginPaper
             Drag.Width=dx; Drag.Height=dy;
             Drag.Visibility=Visibility.Visible;
         }
+    }
+
+    // 选区外扩展临近的一端。选区内保留上次的锚点，跨行收回来也不会反选。
+    private PdfCaret FixedEdge(PdfTextRange range, PdfCaret at)
+    {
+        var a = range.Start;
+        var b = range.End;
+        if (at.Row < a.Row || at.Row == a.Row && at.Offset <= a.Offset) return b;
+        if (at.Row > b.Row || at.Row == b.Row && at.Offset >= b.Offset) return a;
+        return _reverse ? b : a;
+    }
+
+    internal bool AdjustSelection(Key key)
+    {
+        if (_busy || _press || TextSelection is not { } range ||
+            key is not (Key.Left or Key.Right or Key.Up or Key.Down)) return false;
+        _clickDelay.Stop();
+        var anchor = _reverse ? range.End : range.Start;
+        var edge = _reverse ? range.Start : range.End;
+        var at = TextLayer.Step(edge, key is Key.Right or Key.Down, key is Key.Up or Key.Down);
+        if (edge == at || TextLayer.Select(anchor, at) is not { } selected) return true;
+        _reverse = at.Row < anchor.Row || at.Row == anchor.Row && at.Offset < anchor.Offset;
+        TextSelection = selected;
+        PublishAdjustment();
+        var line = ToView(_reverse ? selected.Lines[0] : selected.Lines[^1]);
+        var point = Overlay.TranslatePoint(new Point(_reverse ? line.Left : line.Right, line.Top), Viewport);
+        var dx = Overflow(point.X, 0, Viewport.ViewportWidth);
+        var dy = Overflow(point.Y, line.Height, Viewport.ViewportHeight);
+        if (dx != 0) Viewport.ScrollToHorizontalOffset(Viewport.HorizontalOffset + dx);
+        if (dy != 0) Viewport.ScrollToVerticalOffset(Viewport.VerticalOffset + dy);
+        return true;
+
+        static double Overflow(double p, double length, double limit) =>
+            p < 8 ? p - 8 : Math.Max(0, p + length + 8 - limit);
+    }
+
+    private void PublishAdjustment()
+    {
+        if (TextSelection == null) return;
+        var inline = InlineSelection || TextSelection.Lines.Length > 1;
+        InlineSelection = false;
+        PaintTextSelection();
+        TextAction?.Invoke(inline ? "AdjustedInline" : "Adjusted");
     }
 
     private void ScrollSelection(object? sender,EventArgs e)
@@ -252,12 +312,14 @@ public partial class MarginPaper
         var textPress=_anchor!=null;
         var word=_wordPress;
         var drag=_dragged;
+        var adjusted = _adjusting;
         CancelGesture();
         CursorAt(p,BoxModifier);
         if (textPress && (drag || word))
         {
             if (TextSelection!=null)
             {
+                if (adjusted) { PublishAdjustment(); return; }
                 PositionTools();
                 if (word && SendOnSelection)
                 {
@@ -296,7 +358,7 @@ public partial class MarginPaper
     private void CancelGesture()
     {
         _scrollWhileSelecting.Stop();
-        _press=_wordPress=_dragged=false;
+        _press = _wordPress = _dragged = _adjusting = false;
         _from=null;
         _end=_anchor=null;
         Hover.Visibility=Drag.Visibility=Visibility.Collapsed;
@@ -330,10 +392,10 @@ public partial class MarginPaper
 
     internal bool InlineSelection { get; private set; }
 
-    internal void ShowInlineSelection(PdfTextRange range)
+    internal void RestoreSelection(PdfTextRange range, bool inline)
     {
-        InlineSelection=true;
-        TextTools.Visibility=Visibility.Collapsed;
+        InlineSelection = inline;
+        if (inline) TextTools.Visibility = Visibility.Collapsed;
         TextSelection=range;
         PaintTextSelection();
     }

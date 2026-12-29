@@ -10,6 +10,9 @@ public sealed record PdfLine(ScreenRect Bounds, PdfGlyph[] Glyphs, int Paragraph
 public readonly record struct PdfCaret(int Row, int Offset);
 public sealed record PdfTextRange(string Text, ScreenRect[] Lines)
 {
+    // 两端都落在实际选中的字形上。这样从上一行末尾起选也能逐字收放。
+    public PdfCaret Start { get; init; }
+    public PdfCaret End { get; init; }
     public ScreenRect Bounds => Lines.Aggregate((a,b) => a.Union(b));
 }
 
@@ -147,6 +150,29 @@ public sealed class PdfTextLayer
         return Select(new(first,0),new(last,Rows[last].Glyphs.Length));
     }
 
+    // Shift 调整以完整字形为单位，跨行跳过另一栏，也不在行尾多停一次。
+    public PdfCaret Step(PdfCaret from, bool forward, bool byLine = false)
+    {
+        if ((uint)from.Row >= Rows.Count) return from;
+        var current = Rows[from.Row];
+        var count = current.Glyphs.Length;
+        if ((uint)from.Offset > count) return from;
+        var step = forward ? 1 : -1;
+        if (!byLine && (forward ? from.Offset < count : from.Offset > 0))
+            return new(from.Row, from.Offset + step);
+
+        for (var i = from.Row + step; (uint)i < Rows.Count; i += step)
+        {
+            if (Rows[i].Column != current.Column) continue;
+            var next = Rows[i].Glyphs;
+            if (!byLine) return new(i, forward ? 1 : next.Length - 1);
+            var x = from.Offset == 0 ? current.Glyphs[0].Bounds.Left :
+                current.Glyphs[from.Offset - 1].Bounds.Right;
+            return new(i, OffsetAt(next, x));
+        }
+        return from;
+    }
+
     public PdfTextRange? Select(PdfCaret start,PdfCaret end)
     {
         if (start==end || (uint)start.Row>=Rows.Count || (uint)end.Row>=Rows.Count) return null;
@@ -157,6 +183,7 @@ public sealed class PdfTextLayer
         var result=new StringBuilder();
         var paragraph=new List<string>();
         var previous=-1;
+        PdfCaret first = default, last = default;
         void Flush()
         {
             if (paragraph.Count==0) return;
@@ -172,6 +199,8 @@ public sealed class PdfTextLayer
             int to=i==end.Row ? Math.Clamp(end.Offset,0,chars.Length) : chars.Length;
             if (from>=to) continue;
             if (row.Column!=Rows[start.Row].Column) continue;
+            if (ranges.Count == 0) first = new(i, from);
+            last = new(i, to);
             if (row.Paragraph!=previous) Flush();
             var line=new StringBuilder();
             var bounds=chars[from].Bounds;
@@ -186,6 +215,6 @@ public sealed class PdfTextLayer
             previous=row.Paragraph;
         }
         Flush();
-        return result.Length==0 ? null : new PdfTextRange(result.ToString(),ranges.ToArray());
+        return result.Length == 0 ? null : new PdfTextRange(result.ToString(), ranges.ToArray()) { Start = first, End = last };
     }
 }

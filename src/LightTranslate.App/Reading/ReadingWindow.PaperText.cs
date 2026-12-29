@@ -22,6 +22,7 @@ public partial class ReadingWindow
         }
         if (key==Key.Escape && Margins.CancelSelection()) return true;
         if (Margins.TextSelection==null || !Margins.Viewport.IsKeyboardFocused) return false;
+        if (mods == ModifierKeys.Shift && !Busy && Margins.AdjustSelection(key)) return true;
         if (mods==ModifierKeys.Control && key is Key.C or Key.Insert)
         { PaperTextAction("CopyText");return true; }
         if (mods==(ModifierKeys.Control|ModifierKeys.Shift) && key==Key.C)
@@ -52,12 +53,12 @@ public partial class ReadingWindow
             Copy(text+location,$"已复制所选原文，共 {text.Length} 个字符。");
             return;
         }
-        if (!Busy && (action=="Expanded" || action=="Selected" && selected.Lines.Length>1)
+        if (!Busy && (action is "Expanded" or "AdjustedInline" || action == "Selected" && selected.Lines.Length > 1)
             && text.Length<=SelectionTextPolicy.MaximumTranslationLength)
         {
-            if (!PreparePaperExcerpt()) return;
-            Margins.ShowInlineSelection(selected);
-            Notify($"已选 {text.Length} 个字符　Ctrl+C 复制 · E 写笔记"+(LocalOnly?"":" · Ctrl+Enter 译到页边"));
+            if (!PreparePaperExcerpt(action == "AdjustedInline")) return;
+            Margins.RestoreSelection(selected, inline: true);
+            Notify($"已选 {text.Length} 个字符　Shift+单击调整 · Ctrl+C 复制 · E 写笔记"+(LocalOnly?"":" · Ctrl+Enter 译到页边"));
             if (action=="Selected" && Margins.SendOnSelection)
             {
                 var key=_regionKey;
@@ -69,11 +70,17 @@ public partial class ReadingWindow
             }
             return;
         }
-        if (action=="Selected")
+        if (action is "Selected" or "Adjusted" or "AdjustedInline")
         {
+            if (action == "AdjustedInline" && _pendingArea != null)
+            {
+                MarginRequest("Close");
+                Margins.RestoreSelection(selected, inline: false);
+            }
             HideReference();
-            Notify($"已选 {text.Length} 个字符　Ctrl+C 复制"+(LocalOnly?"":" · Ctrl+Enter 查译")+" · Esc 取消");
-            if (!Margins.SendOnSelection) return;
+            Notify($"已选 {text.Length} 个字符　Shift+单击调整 · Ctrl+C 复制" +
+                (LocalOnly ? "" : " · Ctrl+Enter 查译") + " · Esc 取消");
+            if (action != "Selected" || !Margins.SendOnSelection) return;
         }
         if (Busy) return;
         if (action=="ToMargin") { PreparePaperExcerpt(); return; }
@@ -102,7 +109,7 @@ public partial class ReadingWindow
     }
 
     // 选文是独立的临时状态。仅在主动转到页边或收录时才与笔记关联，切勿用外接矩形重读整行。
-    private bool PreparePaperExcerpt()
+    private bool PreparePaperExcerpt(bool adjusting = false)
     {
         if (Busy || !_marginMode || Margins.TextSelection is not { } range || Margins.CurrentPage<1) return false;
         if (Margins.InlineSelection) return _pendingArea!=null || SelectedRegion!=null;
@@ -110,6 +117,15 @@ public partial class ReadingWindow
         var bounds=range.Bounds;
         if (range.Text.Length>SelectionTextPolicy.MaximumTranslationLength)
         { Notify("选文超过 8000 个字符，可直接复制或分段选择。",true);return false; }
+        // 微调连续选文时复用当前卡片，保留其位置和展开状态。校对过的草稿仍走暂存流程。
+        if (adjusting && !_areaEdited && _pendingArea is { DraftImage: null } current && current.Page == page)
+        {
+            _marginError = _marginStream = "";
+            _pendingArea = current with { Bounds = bounds, Source = range.Text };
+            SelectOwner(page, bounds);
+            DrawMarginPage(false);
+            return true;
+        }
         Margins.ClearTextSelection();
         ClearRegion();
         HideReference();

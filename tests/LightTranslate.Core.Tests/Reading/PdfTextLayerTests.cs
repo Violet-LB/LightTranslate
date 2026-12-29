@@ -14,6 +14,35 @@ public sealed class PdfTextLayerTests
     }
 
     [Fact]
+    public void SelectionEdgesTrackRealGlyphsAfterColumnAndWhitespaceFiltering()
+    {
+        var layer = new PdfTextLayer([Row("End"), Row("Skip", col: 1), Row("Left", y: 24), Row("Next", y: 38)]);
+        var selection = layer.Select(new(3, 0), new(0, 3))!;
+        Assert.Equal("Left", selection.Text);
+        Assert.Equal(new PdfCaret(2, 0), selection.Start);
+        Assert.Equal(new PdfCaret(2, 4), selection.End);
+        Assert.Equal(new PdfCaret(0, 2), layer.Step(selection.Start, false));
+        Assert.Equal(new PdfCaret(3, 1), layer.Step(selection.End, true));
+        Assert.Equal(new PdfCaret(0, 2), layer.Step(new(2, 2), false, byLine: true));
+        Assert.Equal(new PdfCaret(2, 2), layer.Step(new(0, 2), true, byLine: true));
+        Assert.Equal(new PdfCaret(0, 0), layer.Step(new(0, 0), false));
+        Assert.Equal(new PdfCaret(3, 4), layer.Step(new(3, 4), true));
+    }
+
+    [Fact]
+    public void ShiftStepsDoNotSplitUnicodeOrPdfLigatures()
+    {
+        var line = Row("XYZ");
+        line.Glyphs[0] = line.Glyphs[0] with { Text = "fi" };
+        line.Glyphs[1] = line.Glyphs[1] with { Text = "𠮷" };
+        var layer = new PdfTextLayer([line]);
+        var end = new PdfCaret(0, 2);
+        Assert.Equal("fi𠮷", layer.Select(new(0, 0), end)?.Text);
+        Assert.Equal("fi", layer.Select(new(0, 0), layer.Step(end, false))?.Text);
+        Assert.Equal("𠮷", layer.Select(end, layer.Step(end, false))?.Text);
+    }
+
+    [Fact]
     public void DragInsideWordMayStartOrStopMidway()
     {
         var layer = new PdfTextLayer([Row("Early diagnosis")]);
@@ -111,8 +140,8 @@ public sealed class PdfTextLayerTests
     public void DoubleClickDoesNotAttachAdjacentPercentSignToProse()
     {
         var layer = new PdfTextLayer([Row("ratio%")]);
-        Assert.Equal("ratio", layer.WordAt(new(15,14))?.Text);
-        Assert.Equal("85%", new PdfTextLayer([Row("85%")]).WordAt(new(11,14))?.Text);
+        Assert.Equal("ratio", layer.WordAt(new(15, 14))?.Text);
+        Assert.Equal("85%", new PdfTextLayer([Row("85%")]).WordAt(new(11, 14))?.Text);
     }
 
     [Fact]
