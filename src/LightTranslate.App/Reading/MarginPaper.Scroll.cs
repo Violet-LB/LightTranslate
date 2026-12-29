@@ -13,7 +13,7 @@ public partial class MarginPaper
     // 整篇共享一个滚动坐标系。只有当前页挂载可编辑的译注和选字层，前后页直接复用预读结果。
     private const double PageGap=16;
     private sealed record PageFrame(BitmapSource? Image,PdfTextLayer Text);
-    private sealed record PageLoad(CancellationTokenSource Cancel,Task<PageFrame> Result);
+    private sealed record PageLoad(CancellationTokenSource Cancel, Task<PageFrame> Result, TaskCompletionSource? Requested);
     private readonly Dictionary<int,PageLoad> _frames=[];
     private readonly Dictionary<int,double> _extraHeights=[];
     private double[] _starts=[], _widths=[], _heights=[];
@@ -160,14 +160,24 @@ public partial class MarginPaper
 
     private PageLoad Frame(DocumentPageInfo page,bool prefetch)
     {
-        if (_frames.TryGetValue(page.PageNumber,out var cached)) return cached;
+        if (_frames.TryGetValue(page.PageNumber, out var cached))
+        {
+            // 快速滚入预读页时，立即接管同一个任务，不用再等预读延迟。
+            if (!prefetch) cached.Requested?.TrySetResult();
+            return cached;
+        }
         var book=_book!;
         var renderer=_renderer!;
         var cancel=new CancellationTokenSource();
         var token=cancel.Token;
+        var requested = prefetch ? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null;
         async Task<PageFrame> Render()
         {
-            await Task.Delay(prefetch ? 90 : 20,token);
+            if (requested != null)
+                await Task.WhenAny(requested.Task, Task.Delay(90, token));
+            else
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            token.ThrowIfCancellationRequested();
             var scale=Math.Clamp(3200/Math.Max(page.Width,page.Height),.25,3.35);
             var text=Task.Run(()=>
             {
@@ -186,7 +196,7 @@ public partial class MarginPaper
             await Task.WhenAll(text,image);
             return new(await image,await text);
         }
-        return _frames[page.PageNumber]=new(cancel,Render());
+        return _frames[page.PageNumber] = new(cancel, Render(), requested);
     }
 
     private async Task PreloadAsync(int number)
@@ -211,9 +221,15 @@ public partial class MarginPaper
         var number=page.PageNumber;
         foreach (var key in _frames.Keys.Where(k=>Math.Abs(k-number)>1).ToArray()) DropFrame(key);
         var load=Frame(page,false);
-        Loading.Text=load.Result.IsCompleted ? "" : "载入 PDF 原页…";
+        Loading.Text = "";
         try
         {
+            if (!load.Result.IsCompleted)
+            {
+                await Task.WhenAny(load.Result, Task.Delay(180));
+                if (_frames.GetValueOrDefault(number) == load && CurrentPage == number && !load.Result.IsCompleted)
+                    Loading.Text = "载入 PDF 原页…";
+            }
             var frame=await load.Result;
             if (_frames.GetValueOrDefault(number)!=load || CurrentPage!=number) return;
             Original.Source=frame.Image;

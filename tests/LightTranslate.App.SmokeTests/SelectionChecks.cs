@@ -253,7 +253,10 @@ internal static class SelectionChecks
             w.MarginPage(2);Wait(()=>m.CurrentPage==2&&m.Original.Source!=null,"翻页");
             check(m.TextSelection==null && m.SelectionInk.Data==null && !m.TextTools.IsVisible &&
                 !ReferenceEquals(m.TextLayer.Rows,lines),"翻页不保留旧选区");
-            w.MarginPage(1);w.MarginPage(3);Wait(()=>m.CurrentPage==3 && m.Original.Source!=null,"快速翻页");
+            w.MarginPage(1);w.MarginPage(3);
+            check(m.Loading.Text.Length == 0, "快速翻页不闪过居中加载文字");
+            Wait(()=>m.CurrentPage==3 && m.Original.Source!=null,"快速翻页");
+            check(m.Loading.Text.Length == 0, "末页预读成功后无过期提示");
             check(m.TextLayer.Rows.Any(l=>string.Concat(l.Glyphs.Select(g=>g.Text)).Contains("Appendix")),"仅最后一页取字");
             check(model.Calls==1&&requests.Count==2,"无额外请求");
             w.MarginPage(1);Wait(()=>m.CurrentPage==1 && m.Original.Source!=null,"回第一页");
