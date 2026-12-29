@@ -274,7 +274,7 @@ public partial class PageNotebook : UserControl
     {
         // 重裁及撤销只替换像素和坐标，绝不回退之后写入的标题或评论。
         _items.Remove(note);
-        var revised = note with { Bounds = region.Bounds, Image = region.Image };
+        var revised = note with { Bounds = region.Bounds, Image = region.Image, TextLines = region.TextLines };
         Add(revised);
         Selected?.Invoke(revised);
     }

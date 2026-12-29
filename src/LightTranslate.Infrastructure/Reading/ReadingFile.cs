@@ -95,6 +95,7 @@ public static class ReadingFile
             s.Annotations is null || s.Annotations.Select(n => n?.Id).Distinct().Count() != s.Annotations.Count ||
             s.Annotations.Any(n => n is null || n.Id == Guid.Empty ||
                 n.Page < 1 || n.Page > s.Layout.PageCount || n.Bounds.IsEmpty || !Enum.IsDefined(n.Kind) ||
+                n.TextLines != null && n.TextLines.Any(line => line.IsEmpty || !n.Bounds.Contains(line)) ||
                 n.Image is not { Length: > 0 } || n.Comment is null || n.Label is null || n.MarginTranslation is null || n.Quote is null)) return false;
         return s.Notes.All(n => n is not null && ids.Contains(n.BlockId) &&
                    n.Comment is not null && n.Analysis is not null && n.Excerpt is not null &&

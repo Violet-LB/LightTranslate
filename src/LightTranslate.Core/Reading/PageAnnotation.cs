@@ -9,6 +9,9 @@ public sealed record PageAnnotation(
     Guid Id, int Page, ScreenRect Bounds, AnnotationKind Kind, string Label,
     string Quote, string Comment, byte[] Image)
 {
+    // 精确选文字的每行范围。旧笔记、整图与自由框选沿用 Bounds。
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ScreenRect>? TextLines { get; init; }
     public bool IsMargin { get; init; }
     public string MarginTranslation { get; init; } = "";
     public string KindName => IsMargin ? "页边译注" : Description(Kind);

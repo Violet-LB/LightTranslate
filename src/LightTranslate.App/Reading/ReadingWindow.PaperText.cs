@@ -121,7 +121,7 @@ public partial class ReadingWindow
         if (adjusting && !_areaEdited && _pendingArea is { DraftImage: null } current && current.Page == page)
         {
             _marginError = _marginStream = "";
-            _pendingArea = current with { Bounds = bounds, Source = range.Text };
+            _pendingArea = current with { Bounds = bounds, Source = range.Text, TextLines = range.Lines };
             SelectOwner(page, bounds);
             DrawMarginPage(false);
             return true;
@@ -130,7 +130,8 @@ public partial class ReadingWindow
         ClearRegion();
         HideReference();
         _regionKey=AreaKey(Guid.NewGuid());
-        _pendingArea=new(_regionKey,page,bounds,"选文译注",range.Text,"","",true,true,false);
+        _pendingArea = new(_regionKey, page, bounds, "选文译注", range.Text, "", "", true, true, false,
+            TextLines: range.Lines);
         SelectOwner(page,bounds);
         DrawMarginPage(false);
         Notify("已把所选文字放到页边，可校正后翻译或写笔记。");

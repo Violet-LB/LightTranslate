@@ -347,6 +347,11 @@ internal static class SelectionChecks
             check(w.PaperTextKey(Key.Enter,ModifierKeys.Control),"Ctrl+Enter 翻译选文");
             Wait(()=>!w.Busy && m.Selected is { Saved:true, Target:"分类器" },"划选直接译到页边");
             check(model.Source==multi && model.Calls==2,"只提交选中字符一次");
+            var exact = w.Snapshot().Annotations.Single(n => n.Quote == multi);
+            check(exact.TextLines?.Count == 2 && m.Selected?.TextLines?.Count == 2 &&
+                m.Boxes.Children.OfType<System.Windows.Shapes.Path>().Count() >= 2,
+                "已保存选文按实际字行显示底色和下划线");
+            ReadingWorkspaceChecks.Capture(w, "saved-text-mark");
             Drag(a,c);check(w.PaperTextKey(Key.E,ModifierKeys.None),"按 E 在页边配文");
             Wait(()=>!w.Busy && m.Comment.IsVisible && m.Comment.IsKeyboardFocused,"划选立即写笔记");
             m.Comment.Text="原文行笔记";Settle();

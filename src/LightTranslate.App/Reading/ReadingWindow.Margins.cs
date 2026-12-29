@@ -206,7 +206,7 @@ public partial class ReadingWindow
                 key==active && _marginStream.Length>0 ? _marginStream : crop.MarginTranslation,crop.Comment,
                 crop.Quote.Length>0,true,true,key==active?_marginError:"",
                 Picture:crop.Kind is AnnotationKind.Figure or AnnotationKind.Table or AnnotationKind.Equation ||
-                    crop.Quote.Length==0 || crop.Label=="截图笔记" ? crop.Image : null));
+                    crop.Quote.Length==0 || crop.Label=="截图笔记" ? crop.Image : null, TextLines: crop.TextLines));
         }
         if (_pendingArea is { } choice && choice.Page==page && choice.Key==active)
             items.Add(choice with {Target=_marginStream, Warning=_marginError.Length==0?choice.Warning:_marginError});
@@ -379,8 +379,10 @@ public partial class ReadingWindow
         if(_pendingArea is not { } region || _snapshot is not { } doc || region.Key!=_regionKey) return null;
         if(region.DraftImage is { } draft) return SaveImage(region,draft);
         if(!await HasMatchingPdfAsync(doc,token)) throw new InvalidDataException("原件发生变化，请重新关联。");
-        var clip=await new PdfAnnotationService(_services.Renderer).CaptureAsync(doc.Layout,
-            region.Page,region.Bounds,AnnotationKind.Area,region.Source.Trim(),token);
+        var service = new PdfAnnotationService(_services.Renderer);
+        var clip = region.TextLines is { Count: > 1 } lines
+            ? await service.CaptureExcerptAsync(doc.Layout, region.Page, lines, region.Source.Trim(), token)
+            : await service.CaptureAsync(doc.Layout, region.Page, region.Bounds, AnnotationKind.Area, region.Source.Trim(), token);
         if(_closing || _snapshot!=doc || _regionKey!=region.Key)return null;
         var saved=clip with { Label=region.Label, IsMargin=true, MarginTranslation=translation??"" };
         return SaveImage(region,saved);

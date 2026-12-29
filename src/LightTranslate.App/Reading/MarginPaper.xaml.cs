@@ -21,7 +21,8 @@ namespace LightTranslate.App;
 
 internal sealed record MarginPassage(string Key,int Page,ScreenRect Bounds,string Label,
     string Source,string Target,string Comment,bool CanTranslate,bool Area,bool Saved,string Warning="",
-    bool Graphic=false, byte[]? Picture=null, PageAnnotation? DraftImage=null);
+    bool Graphic=false, byte[]? Picture=null, PageAnnotation? DraftImage=null,
+    IReadOnlyList<ScreenRect>? TextLines = null);
 
 public partial class MarginPaper : UserControl
 {
@@ -531,6 +532,21 @@ public partial class MarginPaper : UserControl
                             NoteScroll.MaxHeight=Math.Floor(available);
                     }
                     Place(widget,x,top);
+                    if (item.TextLines is { Count: > 1 } lines)
+                    {
+                        var accent = active ? System.Windows.Media.Color.FromRgb(180, 70, 44) :
+                            System.Windows.Media.Color.FromRgb(68, 104, 142);
+                        Boxes.Children.Add(new Path
+                        {
+                            Data = LinePath(lines), Fill = new SolidColorBrush(accent), Opacity = active ? .12 : .055
+                        });
+                        Boxes.Children.Add(new Path
+                        {
+                            Data = LinePath(lines, underline: true), Stroke = new SolidColorBrush(accent),
+                            StrokeThickness = active ? 1.25 : .75, Opacity = active ? .85 : .45
+                        });
+                        continue;
+                    }
                     var rect=ToView(item.Bounds);
                     var box=new Border {Width=rect.Width+8,Height=rect.Height+7,CornerRadius=new CornerRadius(3),
                         BorderThickness=active ? new Thickness(1.4) : onLeft?new Thickness(2,0,0,0):new Thickness(0,0,2,0)};
@@ -619,7 +635,9 @@ public partial class MarginPaper : UserControl
     internal void SelectAt(ScreenPoint p)
     {
         ClearTextSelection();
-        var area=_items.Where(i=>i.Area && i.Saved && i.Bounds.Contains(new ScreenRect(p.X,p.Y,0,0))).MinBy(i=>i.Bounds.Area);
+        var location = new ScreenRect(p.X, p.Y, 0, 0);
+        var area = _items.Where(i => i.Area && i.Saved && i.Bounds.Contains(location) &&
+            (i.TextLines is not { Count: > 0 } lines || lines.Any(line => line.Contains(location)))).MinBy(i => i.Bounds.Area);
         var block = area == null ? PassageAt(p) : null;
         if (block != null && ColumnPreview(block, p) is { } column)
         {

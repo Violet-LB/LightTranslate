@@ -367,21 +367,29 @@ public partial class MarginPaper
     private void PaintTextSelection()
     {
         if (TextSelection is not { } selection) {SelectionInk.Data=null; return;}
-        var path=new StreamGeometry {FillRule=FillRule.Nonzero};
-        using (var context=path.Open())
+        SelectionInk.Data = LinePath(selection.Lines);
+        PositionTools();
+    }
+
+    private StreamGeometry LinePath(IReadOnlyList<ScreenRect> lines, bool underline = false)
+    {
+        var path = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var context = path.Open())
         {
-            foreach (var line in selection.Lines)
+            foreach (var line in lines)
             {
-                var r=ToView(line);
-                context.BeginFigure(new(r.Left,r.Top-1),true,true);
-                context.LineTo(new(r.Right,r.Top-1),true,false);
-                context.LineTo(new(r.Right,r.Bottom+1),true,false);
-                context.LineTo(new(r.Left,r.Bottom+1),true,false);
+                var r = ToView(line);
+                context.BeginFigure(new(r.Left, r.Bottom + 1), !underline, !underline);
+                if (!underline)
+                {
+                    context.LineTo(new(r.Left, r.Top - 1), true, false);
+                    context.LineTo(new(r.Right, r.Top - 1), true, false);
+                }
+                context.LineTo(new(r.Right, r.Bottom + 1), true, false);
             }
         }
         path.Freeze();
-        SelectionInk.Data=path;
-        PositionTools();
+        return path;
     }
 
     internal bool InlineSelection { get; private set; }
