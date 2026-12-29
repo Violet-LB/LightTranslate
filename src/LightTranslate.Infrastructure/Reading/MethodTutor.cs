@@ -57,8 +57,11 @@ public sealed class MethodTutor(ITranslationService service, Func<TranslationSer
         }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         var options = profile with
         {
-            SystemPromptOverride = Instruction, SkipMathRepair = true, ProtectInlineContent = false,
-            Direction = TranslationDirection.EnglishToChinese, PreferredTerms = []
+            SystemPromptOverride = Instruction,
+            SkipMathRepair = true,
+            ProtectInlineContent = false,
+            Direction = TranslationDirection.EnglishToChinese,
+            PreferredTerms = []
         };
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         lifetime.CancelAfter(options.RequestTimeout);

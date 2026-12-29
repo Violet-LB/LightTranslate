@@ -115,7 +115,8 @@ public sealed class StudyLibraryTests : IDisposable
     public void SearchCombinesMetadataAndTermsFromSeveralPlacesButNeverSeveralDocuments()
     {
         var picture = new PageAnnotation(Guid.NewGuid(), 1, new(0, 0, 40, 20), AnnotationKind.Figure,
-            "图一", "Calibration", "核查图注", [1]) { IsMargin = true };
+            "图一", "Calibration", "核查图注", [1])
+        { IsMargin = true };
         var doc = ReadingSnapshot.FromText("Alpha values.\n\nOnly the validation split.", "Testing Orion") with
         {
             Annotations = [picture]

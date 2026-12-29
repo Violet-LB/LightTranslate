@@ -41,9 +41,14 @@ public sealed class MethodNotebook
         AddSection(entries, guide, picture);
         var note = prior ?? new NoteItem
         {
-            MethodSlot = Slot(guide, step), Kind = NoteElement.Text, Title = step.Title + " · 我的理解",
-            Source = _title, Paper = _paper, Block = step.Source?.BlockId ?? "",
-            OriginPage = step.Source?.Page ?? guide.Figure?.Page ?? 0, Locator = step.Source?.Reference ?? "",
+            MethodSlot = Slot(guide, step),
+            Kind = NoteElement.Text,
+            Title = step.Title + " · 我的理解",
+            Source = _title,
+            Paper = _paper,
+            Block = step.Source?.BlockId ?? "",
+            OriginPage = step.Source?.Page ?? guide.Figure?.Page ?? 0,
+            Locator = step.Source?.Reference ?? "",
             Quote = step.Quote
         };
         var revised = note with { Body = body, Ink = ink, EditStamp = Guid.NewGuid() };
@@ -65,9 +70,13 @@ public sealed class MethodNotebook
         if (!entries.Any(e => e.MethodSlot == slot))
             Insert(entries, guide, new NoteItem
             {
-                Kind = NoteElement.Text, Title = lesson.Generated ? "中文串讲 · 模型生成，需核对" : "方法导读 · 原文线索",
-                Body = body, MethodSlot = slot, Paper = _paper,
-                Block = guide.Sources.FirstOrDefault()?.BlockId ?? "", OriginPage = guide.Figure?.Page ?? 0
+                Kind = NoteElement.Text,
+                Title = lesson.Generated ? "中文串讲 · 模型生成，需核对" : "方法导读 · 原文线索",
+                Body = body,
+                MethodSlot = slot,
+                Paper = _paper,
+                Block = guide.Sources.FirstOrDefault()?.BlockId ?? "",
+                OriginPage = guide.Figure?.Page ?? 0
             });
 
         var materials = NotebookMaterial.Collect(document, _paper);
@@ -105,12 +114,18 @@ public sealed class MethodNotebook
         var f = guide.Figure;
         entries.Add(new NoteItem
         {
-            MethodSlot = key, Kind = picture == null ? NoteElement.Section : NoteElement.Figure,
+            MethodSlot = key,
+            Kind = picture == null ? NoteElement.Section : NoteElement.Figure,
             Title = f == null ? "论文方法" : f.Label + " · 第 " + f.Page + " 页",
-            Image = picture, Source = _title, Paper = _paper,
+            Image = picture,
+            Source = _title,
+            Paper = _paper,
             Block = f?.Caption?.Id ?? f?.Graphic?.Id ?? guide.Sources.FirstOrDefault()?.BlockId ?? "",
-            OriginPage = f?.Page ?? 0, OriginBounds = f?.Bounds, Locator = f?.Label ?? "",
-            Quote = f?.Caption?.Text ?? "", Translation = f?.Caption?.Translation ?? ""
+            OriginPage = f?.Page ?? 0,
+            OriginBounds = f?.Bounds,
+            Locator = f?.Label ?? "",
+            Quote = f?.Caption?.Text ?? "",
+            Translation = f?.Caption?.Translation ?? ""
         });
     }
 }

@@ -8,10 +8,14 @@ public sealed class MethodGuideTests
 {
     private static DocumentBlock B(int order, DocumentBlockKind kind, string text, int page = 1,
         int x = 30, int y = 100, int width = 490, int height = 30) => new()
-    {
-        Id = $"block-{order}", ReadingOrder = order, PageNumber = page, Kind = kind,
-        Text = text, Rect = new ScreenRect(x, y, width, height)
-    };
+        {
+            Id = $"block-{order}",
+            ReadingOrder = order,
+            PageNumber = page,
+            Kind = kind,
+            Text = text,
+            Rect = new ScreenRect(x, y, width, height)
+        };
 
     private static DocumentLayout Sample() => new()
     {
