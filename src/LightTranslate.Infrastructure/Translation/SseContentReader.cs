@@ -32,14 +32,17 @@ public static class SseContentReader
         using var readCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken);
 
+        // 保活注释、空事件和 usage 统计不代表模型仍在生成。按有效输出间隔计算空闲时间。
+        var interval = idleTimeout ?? TimeSpan.FromSeconds(30);
+        readCancellation.CancelAfter(interval);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            readCancellation.CancelAfter(idleTimeout ?? TimeSpan.FromSeconds(30));
             string? line;
             try
             {
-                line = await reader.ReadLineAsync(readCancellation.Token);
+                readCancellation.Token.ThrowIfCancellationRequested();
+                line = await reader.ReadLineAsync(readCancellation.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException exception)
                 when (!cancellationToken.IsCancellationRequested)
@@ -64,7 +67,7 @@ public static class SseContentReader
 
             if (line.Length == 0)
             {
-                ProcessEvent(
+                var advanced = ProcessEvent(
                     dataLines,
                     content,
                     progress,
@@ -72,6 +75,7 @@ public static class SseContentReader
                     ref model,
                     ref finishReason);
                 dataLines.Clear();
+                if (advanced && !completed) readCancellation.CancelAfter(interval);
                 if (completed)
                 {
                     break;
@@ -89,7 +93,7 @@ public static class SseContentReader
         return new SseContentResult(content.ToString(), completed, model, finishReason);
     }
 
-    private static void ProcessEvent(
+    private static bool ProcessEvent(
         IReadOnlyList<string> dataLines,
         StringBuilder content,
         IProgress<string>? progress,
@@ -99,14 +103,14 @@ public static class SseContentReader
     {
         if (dataLines.Count == 0)
         {
-            return;
+            return false;
         }
 
         var payload = string.Join("\n", dataLines);
         if (string.Equals(payload.Trim(), "[DONE]", StringComparison.Ordinal))
         {
             completed = true;
-            return;
+            return false;
         }
 
         try
@@ -132,7 +136,7 @@ public static class SseContentReader
                 choices.ValueKind != JsonValueKind.Array ||
                 choices.GetArrayLength() == 0)
             {
-                return;
+                return false;
             }
 
             var choice = choices[0];
@@ -146,22 +150,20 @@ public static class SseContentReader
                 finishReason = reason.GetString();
                 completed = !string.IsNullOrEmpty(finishReason);
             }
-            if (!choice.TryGetProperty("delta", out var delta) ||
-                delta.ValueKind != JsonValueKind.Object ||
-                !delta.TryGetProperty("content", out var contentElement) ||
-                contentElement.ValueKind != JsonValueKind.String)
-            {
-                return;
-            }
+            if (!choice.TryGetProperty("delta", out var delta) || delta.ValueKind != JsonValueKind.Object)
+                return false;
 
-            var part = contentElement.GetString();
-            if (string.IsNullOrEmpty(part))
+            // 推理片段仅用于判断服务是否仍有进展，绝不合入译文、进度或日志。
+            bool HasText(string name) => delta.TryGetProperty(name, out var field) &&
+                field.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(field.GetString());
+            if (delta.TryGetProperty("content", out var text) && text.ValueKind == JsonValueKind.String &&
+                text.GetString() is { Length: > 0 } part)
             {
-                return;
+                content.Append(part);
+                progress?.Report(content.ToString());
+                if (!string.IsNullOrWhiteSpace(part)) return true;
             }
-
-            content.Append(part);
-            progress?.Report(content.ToString());
+            return HasText("reasoning_content") || HasText("reasoning");
         }
         catch (JsonException exception)
         {

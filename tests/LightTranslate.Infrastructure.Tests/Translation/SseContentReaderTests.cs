@@ -1,4 +1,5 @@
 using System.Text;
+using LightTranslate.Core.Translation;
 using System.IO;
 using LightTranslate.Infrastructure.Translation;
 
@@ -102,6 +103,54 @@ public sealed class SseContentReaderTests
                 stream,
                 progress: null,
                 cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData(": keep-alive\n\n")]
+    [InlineData("data: {\"choices\":[{\"delta\":{}}]}\n\n")]
+    [InlineData("data: {\"choices\":[]}\n\n")]
+    public async Task HeartbeatsDoNotKeepAStalledTranslationAlive(string pulse)
+    {
+        await using var stream = new PulseStream(pulse);
+        var error = await Assert.ThrowsAsync<TranslationException>(() => SseContentReader.ReadAsync(
+            stream, null, CancellationToken.None, TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(TranslationFailureKind.Timeout, error.Kind);
+        Assert.Equal("已收到", error.PartialText);
+    }
+
+    [Theory]
+    [InlineData("content")]
+    [InlineData("reasoning_content")]
+    public async Task RealProgressRenewsIdleIntervalWithoutExposingReasoning(string field)
+    {
+        await using var stream = new PulseStream(
+            "data: {\"choices\":[{\"delta\":{\"" + field + "\":\"文\"}}]}\n\n");
+        var updates = new List<string>();
+        var result = await SseContentReader.ReadAsync(stream,
+            new ImmediateProgress<string>(updates.Add), CancellationToken.None, TimeSpan.FromMilliseconds(350));
+        Assert.True(result.Completed);
+        Assert.Equal(field == "content" ? "已收到" + new string('文', 20) : "已收到", result.Content);
+        Assert.Equal(result.Content, updates[^1]);
+        Assert.Equal(field == "content" ? 21 : 1, updates.Count);
+    }
+
+    // 每个包独立到达，避免 StreamReader 预读完整内存流而掩盖超时。
+    private sealed class PulseStream(string pulse) : MemoryStream
+    {
+        private int _step;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var step = _step++;
+            if (step > 21) return 0;
+            if (step > 0) await Task.Delay(25, cancellationToken);
+            var chunk = step switch
+            {
+                0 => "data: {\"choices\":[{\"delta\":{\"content\":\"已收到\"}}]}\n\n",
+                21 => "data: [DONE]\n\n",
+                _ => pulse
+            };
+            return Encoding.UTF8.GetBytes(chunk, buffer.Span);
+        }
     }
 
     private sealed class ImmediateProgress<T>(Action<T> report)
