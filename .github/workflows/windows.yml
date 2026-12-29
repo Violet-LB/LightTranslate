@@ -1,0 +1,40 @@
+name: Windows checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: Run the desktop smoke suite
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.425'
+      - name: Check tracked files and references
+        run: .\scripts\check-repository.ps1
+      - name: Build and run unit tests with locked packages
+        run: .\scripts\build.ps1
+      - name: Verify formatting against existing debt
+        run: .\scripts\check-format.ps1
+      - name: Build the desktop checks
+        run: |
+          dotnet restore tests/LightTranslate.App.SmokeTests --locked-mode -p:NuGetAudit=false
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build tests/LightTranslate.App.SmokeTests -c Release --no-restore
+      - name: Run offline WPF checks
+        if: github.event_name == 'workflow_dispatch' && inputs.smoke
+        run: .\scripts\test-reading-workflow.ps1
