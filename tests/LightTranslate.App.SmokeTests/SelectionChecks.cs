@@ -1,0 +1,286 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using LightTranslate.App;
+using LightTranslate.Core.Documents;
+using LightTranslate.Core.Geometry;
+using LightTranslate.Core.Reading;
+using LightTranslate.Core.Text;
+using LightTranslate.Core.Translation;
+using LightTranslate.Infrastructure.Documents;
+using LightTranslate.Infrastructure.Reading;
+using LightTranslate.Infrastructure.Translation;
+
+internal static class SelectionChecks
+{
+    private sealed class LocalModel : ITranslationService
+    {
+        internal int Calls;
+        internal string Source="";
+        public Task<TranslationResult> TranslateAsync(string text,TranslationMode mode,
+            TranslationServiceOptions options,IProgress<string>? preview,CancellationToken token)
+        { Calls++;Source=text;return Task.FromResult(TranslationResult.Paragraph("分类器")); }
+        public Task<string> ConvertToLatexAsync(LatexConversionRequest request,TranslationServiceOptions options,
+            CancellationToken token)=>throw new NotSupportedException();
+        public Task<ConnectionTestResult> TestConnectionAsync(TranslationServiceOptions options,
+            CancellationToken token)=>throw new NotSupportedException();
+    }
+
+    internal static void Run(Action<bool,string> check, Action pump,Action<bool> theme)
+    {
+        var previous=SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        theme(false);
+        var copies=new List<string>();
+        var requests=new List<string>();
+        var model=new LocalModel();
+        var registry=new DocumentReaderRegistry();
+        var options=new TranslationServiceOptions{Model="仅本机验证",ApiKey="test-only"};
+        var services=new ReadingServices(new DocumentTranslator(registry.Readers,model,()=>options),
+            registry.PageRenderer,new DocumentExportService([new MarkdownDocumentExporter()]),
+            new ReadingAssistant(model,()=>options),()=>options,()=>new(),()=>0,_=>{},CopyText:copies.Add);
+        var w=new ReadingWindow(services){Width=1390,Height=913,Left=-18500,Top=-18500,
+            WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false};
+        var m=w.Margins;
+        w.ExcerptRequested+=(text,_,_)=>requests.Add(text);
+        void Settle(){pump();w.UpdateLayout();pump();}
+        void Wait(Func<bool> ready,string what)
+        {
+            var sw=Stopwatch.StartNew();
+            while(!ready() && sw.ElapsedMilliseconds<12000){pump();Thread.Sleep(8);}
+            Settle();check(ready(),what+" "+w.Status.Text);
+        }
+        void Click(Button button)
+        {
+            check(button.IsVisible && button.IsEnabled,"可见按钮 "+button.Name);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Settle();
+        }
+        void Load(string path)
+        {
+            var open=w.OpenAsync(path);Wait(()=>open.IsCompleted,"加载");open.GetAwaiter().GetResult();
+            if (!m.IsVisible) w.SetMargins(true);
+            Wait(()=>m.IsVisible&&m.Original.Source!=null,"原页显示");
+        }
+        Point At(PdfGlyph g,double part=.5)
+        {
+            var info=w.Snapshot().Layout.Pages[m.CurrentPage-1];
+            return new((g.Bounds.X+part*g.Bounds.Width)*(m.Paper.Width-2)/info.Width,
+                g.Bounds.CenterY*(m.Paper.Height-2)/info.Height);
+        }
+        void Drag(Point a,Point b,bool box=false)
+        {
+            m.Viewport.Focus();m.BeginGesture(a,box,false);
+            m.ExtendGesture(b);m.EndGesture(b);Settle();
+        }
+        try
+        {
+            w.Show(); Settle();
+            if (Environment.GetEnvironmentVariable("LIGHTTRANSLATE_ACL_CHECK") is { Length:>0 } path)
+            {
+                Load(Path.GetFullPath(path));
+                var layout=w.Snapshot().Layout;
+                check(layout.PageCount==45 && m.TextLayer.Rows.Count>50,"公开双栏论文已载入");
+                var testStore=new StudyLibrary(Path.GetFullPath("artifacts/reading-qa/topics-"+Guid.NewGuid().ToString("N")));
+                testStore.Save(new StudyData(w.Snapshot(),null),null,true);
+                var classified=testStore.Catalog().Single();
+                check(classified.Category=="医疗大模型" && classified.Topic=="" && classified.SmartReason.Length>0,
+                    "论文题目及摘要自动归入医疗大模型");
+                var shelf=new LibraryPanel { Library=testStore };
+                var catalog=shelf.RefreshAsync(false,true);
+                Wait(()=>catalog.IsCompleted,"分类加载完成");
+                catalog.GetAwaiter().GetResult();
+                check(shelf.Results.Items.Groups?.Count==1 && shelf.Topics.Items.Count==3 &&
+                    ((LibraryMatch)shelf.Results.Items[0]).Item.Category=="医疗大模型","自动分类显示在分组和分类栏");
+                // 仅写测试文献库，用示例标题覆盖自动分类、手动更正及恢复流程。
+                foreach (var title in new[] { "Speculative Decoding for Efficient Language Models",
+                    "Medical Visual Question Answering with Multimodal Models", "A Note on General Methods" })
+                    testStore.Save(new StudyData(ReadingSnapshot.FromText("# "+title,title),null),null,true);
+                var desk=new ReadingWindow(services with { Library=testStore }) { Width=1370,Height=850,
+                    WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false,Left=-18000,Top=-18000 };
+                try
+                {
+                    desk.Show();Settle();
+                    var openShelf=desk.ShowShelfAsync(false);
+                    Wait(()=>openShelf.IsCompleted && desk.Home.Shelf.Results.Items.Count==4,"打开带示例的分类文献库");
+                    var panel=desk.Home.Shelf;
+                    check(panel.Results.Items.Groups?.Count==4 && panel.Topics.Items.Count==5,"智能分组与未分类同时显示");
+                    ReadingWorkspaceChecks.Capture(desk,"smart-catalog");
+                    var move=panel.FileItemsAsync([classified.Id],"项目甲");
+                    Wait(()=>move.IsCompleted && testStore.Catalog().Any(i=>i.Id==classified.Id && i.Category=="项目甲"),"手工纠正分组");
+                    var auto=panel.FileItemsAsync([classified.Id],"恢复智能分类");
+                    Wait(()=>auto.IsCompleted && testStore.Catalog().Any(i=>i.Id==classified.Id && i.Category=="医疗大模型"),"恢复智能分类");
+                    desk.Home.SetPage("Home"); Settle();
+                    desk.Home.UpdateRecent(testStore.Catalog(),false);Settle();
+                    ReadingWorkspaceChecks.Capture(desk,"smart-desk");
+                }
+                finally {desk.CloseForExit();Settle();}
+                var summary=m.AbstractBlock!;
+                foreach (var y in new[]{226,253,315,429,481})
+                {
+                    m.SelectAt(new(175,y));Settle();
+                    check(m.Selected?.Key==summary.Id && m.Selected.Bounds.Right<285,"点摘要标题及任意行对应同一个段落");
+                }
+                check(model.Calls==0,"预览摘要不联网");
+                ReadingWorkspaceChecks.Capture(w,"acl-abstract");
+                Click(m.Translate);Wait(()=>!w.Busy && model.Calls==1,"摘要进入本地模拟服务");
+                check(model.Source.StartsWith("Despite strong medical") && model.Source.EndsWith("substantially improves robustness.")
+                    && model.Source.Length>850 && !model.Source.Contains("Introduction") && !model.Source.Contains("particular, models"),
+                    "摘要首尾完整，排除引言和右栏 "+model.Source.Length);
+                var body=m.TextLayer.Rows.Where(l=>l.Bounds.Top>591 && l.Bounds.Bottom<645 && l.Column==0).ToArray();
+                check(body.Length==4,"左栏四行独立");
+                var ratio=(m.Paper.Width-2)/layout.Pages[0].Width;
+                m.Viewport.ScrollToVerticalOffset(360);Settle();
+                Drag(At(body[0].Glyphs[0],.02),new(440*ratio,body[^1].Bounds.CenterY*ratio));
+                check(m.TextSelection is { Lines.Length:4 } range && range.Bounds.Right<300 && !range.Text.Contains("introduce") &&
+                    range.Text.Contains("expert-level") && range.Text.Contains("benchmarks"),"光标拖入右栏仍只取左栏正文");
+                ReadingWorkspaceChecks.Capture(w,"acl-column");
+                m.SelectAt(new(133,610));Settle();
+                check(m.Selected is { Bounds.Right:<300 } && !m.Selected.Source.Contains("contributions"),"点选正文没有混入右栏");
+                m.Comment.Text="验证页边批注";Settle();
+                check(w.Snapshot().Notes.Any(n=>n.Comment=="验证页边批注"),"直接输入产生段落笔记");
+                Wait(()=>m.AfterImage.Source!=null,"预读第二页");
+                m.Viewport.ScrollToVerticalOffset(Canvas.GetTop(m.After)-m.Viewport.ViewportHeight*.50);Settle();
+                ReadingWorkspaceChecks.Capture(w,"acl-seam");
+                m.Viewport.ScrollToVerticalOffset(Canvas.GetTop(m.After)-100);Settle();
+                Wait(()=>m.CurrentPage==2&&m.Original.Source!=null,"连续滚动到第二页");
+                m.Auto.IsChecked=true;
+                m.SelectAt(new(310,180));Settle();
+                Wait(()=>!w.Busy && m.PicturePreview.Source!=null,"直接点击整图出现页边图文笔记");
+                m.Comment.Text="对照图中各个回合，记录判断变化。";Settle();
+                check(model.Calls==1 && w.Snapshot().Annotations.Any(n=>n.Page==2 && n.Kind==AnnotationKind.Figure &&
+                    n.Comment==m.Comment.Text),"图文笔记不自动送译");
+                ReadingWorkspaceChecks.Capture(w,"acl-picture");
+                return;
+            }
+            Load(Path.GetFullPath("tests/assets/paper-margins.pdf"));
+            var lines=m.TextLayer.Rows;
+            check(lines.Count>20,"有可选择的文字层");
+            var row=lines.First(l=>string.Concat(l.Glyphs.Select(g=>g.Text)).Contains("Twoclassifiers"));
+            var index=lines.ToList().IndexOf(row);
+            var start=string.Concat(row.Glyphs.Select(g=>g.Text)).IndexOf("Two",StringComparison.Ordinal);
+            var a=At(row.Glyphs[start],.1);
+            var b=At(row.Glyphs[start+13],.9);
+            var word=At(row.Glyphs[start+5]);
+            var c=At(row.Glyphs[^1],.9);
+            var prior=m.Selected?.Key;
+            Drag(a,b);
+            check(m.Viewport.IsKeyboardFocused,"焦点留在原页");
+            check(m.TextSelection?.Text=="Two classifiers" && m.TextSelection.Lines.Length==1,"行内精确选择");
+            check(m.SelectionInk.Data!=null&&m.TextTools.IsVisible,"高亮和操作栏");
+            check(model.Calls==0&&requests.Count==0&&m.Selected?.Key==prior,"未请求翻译，原译卡不变");
+            check(w.PaperTextKey(Key.C,ModifierKeys.Control)&&copies.Last()=="Two classifiers","Ctrl+C 只复制选区");
+            Click(m.CopyText);check(copies.Count==2 && copies.Last()=="Two classifiers","复制按钮");
+            ReadingWorkspaceChecks.Capture(w,"pdf-selected-word");
+            Drag(b,a);check(m.TextSelection?.Text=="Two classifiers","反向选择");
+            Drag(At(row.Glyphs[start+3],.1),At(row.Glyphs[start+7],.9));
+            check(m.TextSelection?.Text=="class","部分单词");
+            var following=lines[index+1];
+            Drag(a,At(following.Glyphs[^1],.9));
+            check(m.TextSelection is {Lines.Length:2} && m.TextSelection.Text.StartsWith("Two classifiers")
+                && !m.TextSelection.Text.Contains("Performance"),"跨行不串栏");
+            var multi=m.TextSelection!.Text;
+            ReadingWorkspaceChecks.Capture(w,"pdf-selected-lines");
+            m.ZoomTo("More");m.ZoomTo("More");Settle();
+            check(m.TextSelection?.Text==multi && m.SelectionInk.Data?.Bounds.Width>row.Bounds.Width,"缩放时高亮留在原文");
+            m.ZoomTo("Width");Settle();
+            Drag(At(following.Glyphs[^1],.9),a);check(m.TextSelection?.Text==multi,"跨行反选");
+            check(w.PaperTextKey(Key.Escape,ModifierKeys.None)&&m.TextSelection==null&&m.IsVisible,"Esc 只取消划选");
+            m.BeginGesture(word,false,true);m.EndGesture(word);Settle();
+            check(m.TextSelection?.Text=="classifiers","双击选词");
+            Click(m.FindText);Wait(()=>requests.Count==1,"查译");
+            check(requests[0]=="classifiers" && model.Calls==0,"只查译选词");
+            m.Auto.IsChecked=true;
+            m.BeginGesture(word,false,false);m.EndGesture(word);
+            m.BeginGesture(word,false,true);m.EndGesture(word);Settle();
+            Wait(()=>requests.Count==2,"选中即译双击只查词");
+            var t=Stopwatch.StartNew();
+            while(t.ElapsedMilliseconds<System.Windows.Forms.SystemInformation.DoubleClickTime+90) {pump();Thread.Sleep(8);}
+            check(model.Calls==0 && requests.Count==2&&requests[^1]=="classifiers","双击无整段提交");
+            m.Auto.IsChecked=false;
+            Drag(a,c); check(m.TextSelection?.Text.StartsWith("Two classifiers")==true,"行末选择");
+            Drag(a,b);Click(m.MarkText);check(m.RegionText.IsVisible && m.RegionText.Text.StartsWith("Two classifiers") &&
+                !m.RegionText.Text.Contains("Abstract") && m.TextSelection==null,"选文进入页边只带选中字符");
+            Click(m.Dismiss);
+            Drag(a,At(following.Glyphs[^1],.9),true);
+            Wait(()=>!w.Busy&&m.RegionText.IsVisible,"保留按住 Alt 拖框");
+            check(m.TextSelection==null && m.RegionText.Text.Length>0 && model.Calls==0,"圈选和选字互斥");
+            Click(m.Dismiss);m.BeginGesture(word,false,false);m.EndGesture(word);Settle();
+            check(m.Selected?.Label=="摘要" && m.TextSelection==null,"单击选段");
+            Click(m.Translate);Wait(()=>!w.Busy && m.Translated.Text=="分类器","译段成功");
+            Drag(a,b);
+            check(m.Translated.Text=="分类器"&&m.TextSelection?.Text=="Two classifiers","划词不替换段落译文");
+            m.Translated.Focus();
+            m.Translated.SelectAll();
+            check(m.Translated.Selection.Text.Contains("分类器") && !w.PaperTextKey(Key.C,ModifierKeys.Control),
+                "译文复制沿用文本框，不抢原页选区");
+            m.Viewport.Focus();
+            check(w.PaperTextKey(Key.C,ModifierKeys.Control|ModifierKeys.Shift) &&
+                copies.Last().StartsWith("Two classifiers") && copies.Last().Contains("第 1 页"),"附定位复制仅含划选原文");
+            w.MarginPage(2);Wait(()=>m.CurrentPage==2&&m.Original.Source!=null,"翻页");
+            check(m.TextSelection==null && m.SelectionInk.Data==null && !m.TextTools.IsVisible &&
+                !ReferenceEquals(m.TextLayer.Rows,lines),"翻页不保留旧选区");
+            w.MarginPage(1);w.MarginPage(3);Wait(()=>m.CurrentPage==3 && m.Original.Source!=null,"快速翻页");
+            check(m.TextLayer.Rows.Any(l=>string.Concat(l.Glyphs.Select(g=>g.Text)).Contains("Appendix")),"仅最后一页取字");
+            check(model.Calls==1&&requests.Count==2,"无额外请求");
+            w.MarginPage(1);Wait(()=>m.CurrentPage==1 && m.Original.Source!=null,"回第一页");
+            Drag(a,b);check(m.ExpandPassage(),"三击选整段");
+            check(m.TextSelection!.Text.StartsWith("Abstract") && m.TextSelection.Text.EndsWith("empirical performance claim is made.") &&
+                !m.TextSelection.Text.Contains("Index Terms"),"选整段到摘要末尾，排除关键词和邻栏");
+            Drag(a,At(following.Glyphs[^1],.9));
+            check(m.InlineSelection && !m.TextTools.IsVisible && m.RegionText.Text==multi,"跨行松手即入页边，不遮字");
+            check(w.PaperTextKey(Key.Enter,ModifierKeys.Control),"Ctrl+Enter 翻译选文");
+            Wait(()=>!w.Busy && m.Selected is { Saved:true, Target:"分类器" },"划选直接译到页边");
+            check(model.Source==multi && model.Calls==2,"只提交选中字符一次");
+            Drag(a,c);check(w.PaperTextKey(Key.E,ModifierKeys.None),"按 E 在页边配文");
+            Wait(()=>!w.Busy && m.Comment.IsVisible && m.Comment.IsKeyboardFocused,"划选立即写笔记");
+            m.Comment.Text="原文行笔记";Settle();
+            check(w.Snapshot().Annotations.Any(n=>n.Comment=="原文行笔记" && n.Quote.StartsWith("Two classifiers")),
+                "行笔记保留选文");
+            m.Auto.IsChecked=true;
+            var sx=(m.Paper.Width-2)/w.Snapshot().Layout.Pages[0].Width;
+            Drag(new(309*sx,180*sx),new(565*sx,334*sx));
+            Wait(()=>!w.Busy && m.PicturePreview.Source!=null && m.Comment.IsKeyboardFocused,"截图后就地配文");
+            check(!w.Snapshot().Annotations.Any(n=>n.Label=="截图笔记"),"预览不留下空笔记");
+            m.Comment.Text="同样的准确率，不同的召回率。\n复核正例数。";Settle();
+            var study=w.Snapshot();
+            var picture=study.Annotations.Single(n=>n.Label=="截图笔记");
+            var material=NotebookMaterial.Collect(study,Guid.NewGuid()).Single(n=>n.CropId==picture.Id);
+            check(m.IsVisible && m.Comment.AcceptsReturn && picture.Comment==m.Comment.Text &&
+                picture.Image.Length>400 && material.Image!.SequenceEqual(picture.Image) &&
+                material.Body==picture.Comment && material.OriginPage==1 && material.OriginBounds==picture.Bounds,
+                "留在页边，保留原图、位置和多行评论");
+            check(model.Calls==2 && requests.Count==2,"勾选即译也不提交截图");
+            m.Auto.IsChecked=false;
+            ReadingWorkspaceChecks.Capture(w,"picture-note");
+            m.SelectAt(new(95,265));Wait(()=>m.Selected?.Label=="摘要"&&!w.Busy,"已译摘要可直接回看");
+            check(model.Calls==2,"回看已有摘要不重复送译");
+            void Seam(bool zoom)
+            {
+                if (zoom) {m.ZoomTo("More"); m.ZoomTo("More"); Settle(); m.Viewport.ScrollToHorizontalOffset(80); Settle();}
+                Wait(()=>m.AfterImage.Source!=null,"第二页预读就绪");
+                var x=m.Viewport.HorizontalOffset;
+                var start=Canvas.GetTop(m.After);
+                var height=m.Viewport.ViewportHeight;
+                var preview=m.AfterImage.Source;
+                m.Viewport.ScrollToVerticalOffset(start-height*.60);Settle();
+                check(m.CurrentPage==1 && m.After.TranslatePoint(new Point(),m.Viewport).Y<height-50,"同屏可见两页");
+                if(!zoom)ReadingWorkspaceChecks.Capture(w,"page-seam");
+                var offset=start-height*.29;
+                m.Viewport.ScrollToVerticalOffset(offset);Settle();
+                check(m.CurrentPage==2 && ReferenceEquals(m.Original.Source,preview) && m.BeforeImage.Source!=null &&
+                    Math.Abs(m.Viewport.VerticalOffset-offset)<2 && Math.Abs(x-m.Viewport.HorizontalOffset)<2,
+                    $"跨页复用预读图并保留偏移，页 {m.CurrentPage} Y={m.Viewport.VerticalOffset}/{offset} X={m.Viewport.HorizontalOffset}/{x}");
+                check(m.TextSelection==null && m.Selected==null,"连续滚动不擅自选择下一段");
+                if(!zoom)ReadingWorkspaceChecks.Capture(w,"page-seam-next");
+                m.Viewport.ScrollToVerticalOffset(start-height*.55);Settle();
+                check(m.CurrentPage==1 && Math.Abs(m.Viewport.VerticalOffset-start+height*.55)<2,"上滚返回没有位置跳变");
+            }
+            Seam(false);Seam(true);
+            check(model.Calls==2 && requests.Count==2,"翻页不触发额外请求");
+        }
+        finally { w.CloseForExit();pump();SynchronizationContext.SetSynchronizationContext(previous); }
+    }
+}
