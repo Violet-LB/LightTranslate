@@ -22,8 +22,11 @@ public static partial class NotebookExport
         yield return new(Format.Title, string.IsNullOrWhiteSpace(book.Title) ? "研究笔记" : book.Title);
         foreach (var item in book.Items.Where(i => i.HasContent))
         {
+            var lecture = item.MethodSlot?.Contains("/guide/", StringComparison.Ordinal) == true;
+            var chapter = item.MethodSlot?.StartsWith("method/", StringComparison.Ordinal) == true &&
+                item.MethodSlot.Count(c => c == '/') == 1;
             if (!string.IsNullOrWhiteSpace(item.Title))
-                yield return new(item.Kind == NoteElement.Section ? Format.Section : Format.Heading, item.Title);
+                yield return new(item.Kind == NoteElement.Section || chapter || lecture ? Format.Section : Format.Heading, item.Title);
             if (item.Panels.Count > 0)
             {
                 for (var i = 0; i < item.Panels.Count; i++)
@@ -51,7 +54,21 @@ public static partial class NotebookExport
                 var body = item.Kind == NoteElement.Formula && !item.Body.TrimStart().StartsWith('$')
                     && !item.Body.TrimStart().StartsWith(@"\[", StringComparison.Ordinal)
                     ? "$$" + item.Body + "$$" : item.Body;
-                yield return new(Format.Text, (item.Source.Length > 0 ? "我的笔记　" : "") + body);
+                if (lecture)
+                {
+                    // 把串讲各步转成原生大纲项，个人笔记、引句和出处仍是可编辑段落。
+                    foreach (var line in body.ReplaceLineEndings("\n").Split('\n'))
+                    {
+                        if (string.IsNullOrWhiteSpace(line)) continue;
+                        var heading = line is "对图复述" or "需要核对" or "完整复述" ||
+                            (line.Length is > 3 and < 75 && char.IsAsciiDigit(line[0]) && line[1] == '.' && line[2] == ' ');
+                        var style = heading ? Format.Heading :
+                            line.StartsWith("图中位置　", StringComparison.Ordinal) ? Format.Detail :
+                            line.StartsWith("第 ", StringComparison.Ordinal) && line.Contains('“') ? Format.Quote : Format.Text;
+                        yield return new(style, line);
+                    }
+                }
+                else yield return new(Format.Text, (item.Source.Length > 0 ? "我的笔记　" : "") + body);
             }
             if (item.Ink is { Preview.Length: > 0 } ink)
             {

@@ -175,6 +175,7 @@ internal static partial class MethodChecks
             {
                 using var reader = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
                 var text = reader.ReadToEnd();
+                check(text.Contains("Heading1") && text.Contains("Heading2") && text.Contains("对图复述"), "保留原生飞书稿大纲层级");
                 check(text.Contains("量纲") && text.Contains("串讲") && text.Contains("第 1 页") &&
                     zip.Entries.Count(e => e.FullName.StartsWith("word/media/")) >= 2, "独立飞书稿含讲解、来源、图片、笔迹和个人文字");
             }

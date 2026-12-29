@@ -80,14 +80,14 @@ public sealed class MethodNotebook
         AddSection(entries, guide, picture);
         PreserveLesson(entries, guide, lesson, "");
         var label = guide.Figure?.Label ?? "论文方法";
-        var body = lesson.ForNote(label);
+        var body = lesson.ForNote(label, includeTitle: false);
         var slot = Section(guide) + "/guide/" + Fingerprint(body);
         if (!entries.Any(e => e.MethodSlot == slot))
             Insert(entries, guide, new NoteItem
             {
                 Kind = NoteElement.Text,
-                Title = lesson.Generated ? "中文串讲 · 模型生成，需核对" :
-                    lesson.Teaching ? "方法导读 · 教学讲稿" : "方法导读 · 原文线索",
+                Title = label + (lesson.Generated ? " · 中文串讲（模型生成，需核对）" :
+                    lesson.Teaching ? " · 中文串讲（教学讲稿）" : " · 原文导读"),
                 Body = body,
                 MethodSlot = slot,
                 Paper = _paper,

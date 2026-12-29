@@ -26,9 +26,10 @@ public sealed record MethodStep(string Title, string Question, string Answer,
 public sealed record MethodLesson(string Overview, IReadOnlyList<MethodStep> Steps, string Talk = "",
     string Caution = "", bool Generated = false, bool WithImage = false, bool Teaching = false)
 {
-    public string ForNote(string label)
+    public string ForNote(string label, bool includeTitle = true)
     {
-        var text = new StringBuilder().AppendLine(label + (Generated ? " · 模型讲解，需核对" : Teaching ? " · 教学讲稿" : " · 原文导读"));
+        var text = new StringBuilder();
+        if (includeTitle) text.AppendLine(label + (Generated ? " · 模型讲解，需核对" : Teaching ? " · 教学讲稿" : " · 原文导读"));
         if (Overview.Length > 0) text.AppendLine(Overview);
         foreach (var (step, index) in Steps.Select((step, index) => (step, index + 1)))
         {
@@ -40,7 +41,7 @@ public sealed record MethodLesson(string Overview, IReadOnlyList<MethodStep> Ste
                 text.Append(source.Reference).Append("　“").Append(step.Quote).AppendLine("”");
             else if (Generated) text.AppendLine("未核对到对应原句。");
         }
-        if (Talk.Length > 0) text.AppendLine().AppendLine("对图复述").AppendLine(Talk);
+        if (Talk.Length > 0) text.AppendLine().AppendLine(label == "论文方法" ? "完整复述" : "对图复述").AppendLine(Talk);
         if (Caution.Length > 0) text.AppendLine().AppendLine("需要核对").AppendLine(Caution);
         return text.ToString().Trim();
     }
