@@ -54,8 +54,43 @@ internal static class GlobalReadingChecks
         check(popup.PrimaryText.Text=="译英文" && label.X<=popup.Primary.ActualWidth-6 &&
             edge.X<=popup.Palette.ActualWidth-4,"中文主按钮与末项留有内边距");
         ReadingWorkspaceChecks.Capture(popup,"selection-chinese");
+        static ScreenRect Bounds(FrameworkElement view)
+        {
+            var a = view.PointToScreen(new Point());
+            var b = view.PointToScreen(new Point(view.ActualWidth, view.ActualHeight));
+            return ScreenRect.FromBounds(a.X, a.Y, b.X, b.Y);
+        }
+        var work = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+        var desktop = new ScreenRect(work.X, work.Y, work.Width, work.Height);
+        foreach (var nearTop in new[] { true, false })
+        {
+            var pointer = nearTop ? new ScreenPoint(work.Left + 12, work.Top + 10) :
+                new ScreenPoint(work.Right - 6, work.Bottom - 14);
+            var selection = new ScreenRect(pointer.X - 10, pointer.Y - 8, 14, 16);
+            popup.ShowActions(pointer, selection, "译英文", false, 10, true);
+            Settle();
+            var bar = Bounds(popup.Palette);
+            check(desktop.Contains(bar) && !bar.IntersectsWith(selection), "浮条在工作区内避开角落选文");
+            foreach (var button in new[] { popup.Primary, popup.Copy, popup.OpenTray })
+            {
+                var hint = (ToolTip)button.ToolTip;
+                hint.IsOpen = true;
+                Settle();
+                var box = Bounds(hint);
+                check(box.Width > 65 && desktop.Contains(box) && !box.IntersectsWith(bar) &&
+                    (nearTop ? box.Top > bar.Bottom : box.Bottom < bar.Top),
+                    $"提示在操作栏外侧 {button.Name} 选文在上={nearTop} 提示={box} 工具栏={bar}");
+                hint.IsOpen = false;
+                Settle();
+            }
+            popup.Report("已复制整理后的文字");
+            Settle();
+            check(popup.Feedback.IsOpen && popup.Copy.IsVisible && popup.Collect.IsVisible &&
+                !Bounds(popup.Feedback).IntersectsWith(bar) && Bounds(popup.Palette) == bar,
+                "反馈提示不改变操作位置，连续收录无需等待");
+        }
         Offer("We report precision and recall for the classifier with a 95% CI.");
-        check(popup.Interpret.IsVisible, "含科研术语的段落可本地释义");
+        check(popup.Interpret.IsVisible && !popup.Feedback.IsOpen, "含科研术语的段落可本地释义，不残留上次提示");
         ReadingWorkspaceChecks.Capture(popup, "gloss-bar");
         Click(popup.Interpret);
         check(Active().HeaderText.Text == "科研释义" && Active().TranslationText.Contains("精确率") &&
@@ -150,6 +185,13 @@ internal static class GlobalReadingChecks
         Offer(new string('a', 8100), "chrome", true);
         check(transferred!.Layout.Blocks.Single().Text.Length == 8100 && fake.Calls.Count == n,
             "超长选区转入研读台，不盲发超限请求");
+        Offer("Another example for collection");
+        Click(popup.Collect);
+        check(popup.Feedback.IsOpen && popup.OpenTray.IsVisible && popup.OpenTray.IsEnabled &&
+            controller.ExcerptCount == 1, "收集反馈期间仍能整理");
+        Click(popup.OpenTray);
+        check(!popup.Feedback.IsOpen && !popup.IsVisible && controller.ExcerptCount == 0 &&
+            transferred?.Layout.Blocks.Single().Text == "Another example for collection", "收集后立即移交，关闭旧提示");
         theme(true);
         controller.ConfigureSelection(new ApplicationSettings { SelectionPresentation = SelectionPresentation.Icon });
         Offer("local only");

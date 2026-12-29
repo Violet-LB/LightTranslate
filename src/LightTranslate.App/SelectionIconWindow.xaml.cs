@@ -1,5 +1,10 @@
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
+using ToolTip = System.Windows.Controls.ToolTip;
+using ToolTipService = System.Windows.Controls.ToolTipService;
+using Point = System.Windows.Point;
+using Size = System.Windows.Size;
 using System.Windows.Threading;
 using LightTranslate.Core.Geometry;
 using LightTranslate.Core.Selection;
@@ -11,12 +16,24 @@ public partial class SelectionIconWindow : Window
     private const int WmDpiChanged = 0x02E0;
 
     private ScreenRect _physicalRect;
+    private bool _hintBelow;
+    private readonly List<ToolTip> _hints = [];
+    internal ToolTip Feedback { get; }
     private readonly DispatcherTimer _expiry = new() { Interval = TimeSpan.FromSeconds(8) };
     private readonly DispatcherTimer _feedback = new() { Interval = TimeSpan.FromMilliseconds(950) };
 
     public SelectionIconWindow()
     {
         InitializeComponent();
+        Feedback = CreateHint(Palette, "");
+        foreach (var action in new[] { Mini, Primary, Interpret, Study, Speak, Copy, Collect, OpenTray })
+        {
+            var hint = CreateHint(action, (string)action.ToolTip);
+            _hints.Add(hint);
+            action.ToolTip = hint;
+            ToolTipService.SetPlacement(action, PlacementMode.Custom);
+            action.ToolTipOpening += (_, e) => e.Handled = Feedback.IsOpen;
+        }
         _expiry.Tick += (_, _) =>
         {
             if (IsMouseOver) return;
@@ -26,7 +43,7 @@ public partial class SelectionIconWindow : Window
         _feedback.Tick += (_, _) => HideFeedback();
         IsVisibleChanged += (_, _) =>
         {
-            if (!IsVisible) { _expiry.Stop(); HideFeedback(); }
+            if (!IsVisible) { _expiry.Stop(); CloseHints(); }
         };
         SourceInitialized += (_, _) =>
         {
@@ -46,7 +63,7 @@ public partial class SelectionIconWindow : Window
 
     internal void ShowActions(ScreenPoint anchor, ScreenRect? bounds, string label, bool compact, int count, bool interpret = false)
     {
-        HideFeedback();
+        CloseHints();
         PrimaryText.Text = label;
         Interpret.Visibility = interpret && !compact ? Visibility.Visible : Visibility.Collapsed;
         Mini.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
@@ -60,6 +77,7 @@ public partial class SelectionIconWindow : Window
             size = new ScreenSize(Math.Ceiling(Palette.DesiredSize.Width)+2, Math.Ceiling(Palette.DesiredSize.Height)+2);
         }
         _physicalRect = WindowPlacementService.PlaceAndShow(this, anchor, size, bounds, avoidPointer: true);
+        _hintBelow = _physicalRect.CenterY >= anchor.Y;
         _expiry.Stop();
         _expiry.Start();
     }
@@ -70,20 +88,46 @@ public partial class SelectionIconWindow : Window
         OpenTray.IsEnabled = count > 0;
     }
 
+    private ToolTip CreateHint(FrameworkElement target, string text) => new()
+    {
+        Content = text,
+        PlacementTarget = target,
+        Placement = PlacementMode.Custom,
+        CustomPopupPlacementCallback = PlaceHint,
+        Style = (Style)Palette.FindResource("Hint"),
+        IsHitTestVisible = false,
+        StaysOpen = true
+    };
+
+    // 以控件边缘为基准，优先向远离选文的一侧展开。让 WPF 在工作区边缘翻转或横移。
+    private CustomPopupPlacement[] PlaceHint(Size tip, Size target, Point offset)
+    {
+        var x = (target.Width - tip.Width) / 2;
+        var gap = Math.Max(8, target.Height * .42);
+        var below = new CustomPopupPlacement(new Point(x, target.Height + gap), PopupPrimaryAxis.Horizontal);
+        var above = new CustomPopupPlacement(new Point(x, -tip.Height - gap), PopupPrimaryAxis.Horizontal);
+        return _hintBelow ? [below, above] : [above, below];
+    }
+
     internal void Report(string message)
     {
-        _feedback.Stop();
-        Feedback.Text = message;
-        Feedback.Visibility = Visibility.Visible;
-        Actions.Visibility = Visibility.Hidden;
+        CloseHints();
+        if (!IsVisible || !Palette.IsVisible) return;
+        Feedback.Content = message;
+        Feedback.IsOpen = true;
         _feedback.Start();
+    }
+
+    private void CloseHints()
+    {
+        HideFeedback();
+        foreach (var hint in _hints) hint.IsOpen = false;
     }
 
     private void HideFeedback()
     {
         _feedback.Stop();
-        Feedback.Visibility = Visibility.Collapsed;
-        Actions.Visibility = Visibility.Visible;
+        Feedback.IsOpen = false;
     }
 
     private void Action_Click(object sender, RoutedEventArgs e)

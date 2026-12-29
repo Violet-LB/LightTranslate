@@ -18,9 +18,23 @@
     </Window.Resources>
     <Grid>
         <Grid.Resources>
-            <Style TargetType="ToolTip">
-                <Setter Property="Placement" Value="Bottom"/>
-                <Setter Property="VerticalOffset" Value="6"/>
+            <Style x:Key="Hint" TargetType="ToolTip">
+                <Setter Property="FontFamily" Value="{StaticResource UiFace}"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="Foreground" Value="{DynamicResource ReaderInk}"/>
+                <Setter Property="Background" Value="{DynamicResource ReaderPaper}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource ReaderLine}"/>
+                <Setter Property="HasDropShadow" Value="False"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToolTip">
+                            <Border Background="{TemplateBinding Background}" Padding="10,5" CornerRadius="4"
+                                    BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+                                <TextBlock MaxWidth="236" TextWrapping="Wrap" Text="{TemplateBinding Content}"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
         </Grid.Resources>
         <Button x:Name="Mini" Style="{StaticResource IconButton}" Padding="0" Click="TranslateButton_OnClick"
@@ -72,8 +86,6 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <TextBlock x:Name="Feedback" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
-                           FontSize="12.5" Foreground="{DynamicResource ReaderAccent}" />
             </Grid>
         </Border>
     </Grid>
