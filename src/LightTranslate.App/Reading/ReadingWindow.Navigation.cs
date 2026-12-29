@@ -410,6 +410,13 @@ public partial class ReadingWindow
 
     private async void Window_KeyDown(object sender, KeyEventArgs e)
     {
+        if (Methods.IsOpen) { Methods.HandleKey(e); return; }
+        if (e.Key == Key.F4 && Keyboard.Modifiers == ModifierKeys.None && !Home.IsVisible && !Actions.IsVisible)
+        {
+            e.Handled = true;
+            await OpenMethodAsync();
+            return;
+        }
         if (PictureDetail.IsOpen && !(e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control))
         { PictureDetail.HandleKey(e); return; }
         var key = e.Key == Key.System ? e.SystemKey : e.Key;

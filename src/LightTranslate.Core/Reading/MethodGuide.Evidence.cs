@@ -189,9 +189,22 @@ public sealed partial class MethodGuide
         for (var i = center - 1; i >= start; i--)
             if ("。！？\n".Contains(text[i]) || text[i] == '.' && char.IsWhiteSpace(text[i + 1]))
             { start = i + 1; break; }
+        while (start > 0 && char.IsAsciiLetterOrDigit(text[start]) && char.IsAsciiLetterOrDigit(text[start - 1]))
+            start--;
         if (char.IsLowSurrogate(text[start]) && start > 0) start--;
         var end = Math.Min(text.Length, start + limit);
-        if (end < text.Length && char.IsLowSurrogate(text[end])) end--;
+        if (end < text.Length)
+        {
+            var minimum = Math.Max(center + 1, start + limit / 3);
+            for (var i = end - 1; i >= minimum; i--)
+                if ("。！？!?".Contains(text[i]) || text[i] == '.' && char.IsWhiteSpace(text[i + 1]))
+                { end = i + 1; break; }
+            var last = end;
+            while (last > minimum && char.IsAsciiLetterOrDigit(text[last]) && char.IsAsciiLetterOrDigit(text[last - 1]))
+                last--;
+            if (last > minimum) end = last;
+            if (char.IsLowSurrogate(text[end])) end--;
+        }
         return text[start..end].Trim();
     }
 

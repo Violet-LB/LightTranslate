@@ -1,0 +1,196 @@
+<UserControl x:Class="LightTranslate.App.MethodWorkspace"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:LightTranslate.App"
+    Visibility="Collapsed" Focusable="True" KeyboardNavigation.TabNavigation="Cycle"
+    Background="{DynamicResource ReaderPaper}" Foreground="{DynamicResource ReaderInk}"
+    FontFamily="Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True" SizeChanged="Workspace_SizeChanged">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ReaderStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style x:Key="GuideLabel" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Foreground" Value="{DynamicResource ReaderSubtle}"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="LineHeight" Value="19"/>
+            </Style>
+            <Style x:Key="GuideBody" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource ReaderProse}"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="FontSize" Value="15"/>
+                <Setter Property="LineHeight" Value="25"/>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Border Padding="11,10,145,10" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1">
+            <DockPanel WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button x:Name="Back" Style="{StaticResource Tool}" ToolTip="回到刚才的阅读位置  Esc" Click="Back_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource IBack}" Style="{StaticResource Glyph}" Width="15" Height="15"/>
+                        <TextBlock Text="论文" Margin="6,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Border Style="{StaticResource VRule}" Margin="8,0,15,0"/>
+                <TextBlock Text="方法导读" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold"/>
+                <Button x:Name="Export" DockPanel.Dock="Right" Style="{StaticResource Tool}" Click="Export_Click"
+                        ToolTip="导出包含讲解、图片、个人笔记和手写的飞书兼容 Word 文档，不上传" Content="飞书稿"/>
+                <Button x:Name="Gather" DockPanel.Dock="Right" Style="{StaticResource Soft}" Margin="5,0" Click="Gather_Click"
+                        ToolTip="把当前导读、已保存的批注与手写整理到独立研究笔记" Content="整理到笔记"/>
+                <ComboBox x:Name="Figures" Margin="18,0,8,0" MinHeight="31" Padding="8,3"
+                          MaxDropDownHeight="420" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                          AutomationProperties.Name="选择要讲解的图或按正文阅读" SelectionChanged="Figure_Changed"
+                          Background="{DynamicResource ReaderPaper}" Foreground="{DynamicResource ReaderInk}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" MaxWidth="465" ToolTip="{Binding Display}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SideWidth" Width="432"/></Grid.ColumnDefinitions>
+            <Grid Background="#142030">
+                <local:PictureViewer x:Name="Diagram"/>
+                <TextBlock x:Name="Loading" Foreground="#D5E0ED" FontSize="15" TextWrapping="Wrap" Margin="28"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <Grid Grid.Column="1" x:Name="Right" Margin="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Margin="20,11,17,0">
+                    <DockPanel>
+                        <CheckBox x:Name="Practice" DockPanel.Dock="Right" Content="自己复述" FontSize="13"
+                                  VerticalAlignment="Center" Click="Practice_Click" Foreground="{DynamicResource ReaderAccent}"
+                                  ToolTip="先合上答案，试着用自己的话讲，再逐步揭晓"/>
+                        <Button x:Name="Listen" DockPanel.Dock="Right" Click="Listen_Click" Style="{StaticResource ToolIcon}"
+                                ToolTip="本机朗读本步，再点停止" Margin="4,0,10,0" AutomationProperties.Name="朗读或停止">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource IVoice}" Width="16" Height="16"/>
+                        </Button>
+                        <TextBlock x:Name="Route" Foreground="{DynamicResource ReaderAccent}" FontWeight="SemiBold"
+                                   FontSize="13" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <WrapPanel x:Name="Rail" Margin="0,8,0,12"/>
+                </StackPanel>
+                <ScrollViewer x:Name="Scroll" Grid.Row="1" Padding="20,0,14,14" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock x:Name="StepTitle" FontFamily="{StaticResource BookFace}" FontSize="23" FontWeight="Bold" TextWrapping="Wrap" LineHeight="33"/>
+                        <TextBlock x:Name="Question" Style="{StaticResource GuideBody}" Foreground="{DynamicResource ReaderAccent}" Margin="0,6,0,12"/>
+                        <Border x:Name="NodeInfo" Visibility="Collapsed" Padding="11,9" Margin="0,0,0,10" CornerRadius="3"
+                                Background="{DynamicResource ReaderActive}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button x:Name="AskNode" DockPanel.Dock="Right" Content="追问这里" Style="{StaticResource Small}" Click="AskNode_Click"/>
+                                    <TextBlock x:Name="NodeName" Foreground="{DynamicResource ReaderAccent}" TextWrapping="Wrap"
+                                               FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock x:Name="Definition" Style="{StaticResource GuideBody}" Margin="0,4,0,0" FontSize="13" LineHeight="21"/>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="AttemptPanel" Margin="0,1,0,10">
+                            <TextBlock Style="{StaticResource GuideLabel}" Text="先自己讲一遍，也可以在这里写下复述。练习内容仅在本次导读保留。"/>
+                            <TextBox x:Name="Attempt" Style="{StaticResource Multiline}" MinHeight="88" MaxHeight="169"
+                                     TextChanged="Attempt_Changed" Padding="9,7" Margin="0,6,0,0" MaxLength="8000"
+                                     AutomationProperties.Name="独立复述，不发送给模型"/>
+                            <Button x:Name="AppendAttempt" Content="追加到我的讲法" Style="{StaticResource Small}"
+                                    Click="AppendAttempt_Click" HorizontalAlignment="Right" Margin="0,6,0,0"/>
+                        </StackPanel>
+                        <Button x:Name="Reveal" Content="讲完了，核对答案" Style="{StaticResource Soft}" Click="Reveal_Click"
+                                HorizontalAlignment="Left" Margin="0,4,0,12" ToolTip="查看这一环节的讲解或原文依据  空格"/>
+                        <StackPanel x:Name="Response">
+                            <TextBlock x:Name="Answer" Style="{StaticResource GuideBody}" Margin="0,0,0,10"/>
+                            <Border x:Name="Evidence" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="2,0,0,0" Padding="11,0,0,0" Margin="0,3,0,8">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button x:Name="Locate" DockPanel.Dock="Right" Content="回到原文" Style="{StaticResource Small}"
+                                                Padding="7,3" Click="Locate_Click" ToolTip="在论文里打开对应段落"/>
+                                        <TextBlock x:Name="SourceTitle" Style="{StaticResource GuideLabel}" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource ReaderAccent}"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="Quote" FontFamily="{StaticResource BookText}" FontSize="14" LineHeight="22"
+                                               TextWrapping="Wrap" Foreground="{DynamicResource ReaderProse}" Margin="0,3,0,0"/>
+                                    <Expander x:Name="Context" Header="查看上下文" FontSize="12" Margin="0,7,0,0"
+                                              Foreground="{DynamicResource ReaderSubtle}">
+                                        <TextBlock x:Name="Paragraph" Style="{StaticResource GuideBody}" FontSize="14" LineHeight="22" Margin="0,6"/>
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="Caution" Style="{StaticResource GuideLabel}" Foreground="{DynamicResource ReaderSun}"
+                                       Margin="0,4,0,4"/>
+                        </StackPanel>
+                        <DockPanel Margin="0,7,0,0">
+                            <Button x:Name="Previous" Style="{StaticResource Small}" Click="Previous_Click" Content="上一步" HorizontalAlignment="Left"/>
+                            <Button x:Name="Next" Style="{StaticResource Soft}" Click="Next_Click" HorizontalAlignment="Right" MaxWidth="266">
+                                <TextBlock x:Name="NextTitle" TextTrimming="CharacterEllipsis"/>
+                            </Button>
+                        </DockPanel>
+                    </StackPanel>
+                </ScrollViewer>
+                <Border x:Name="MemoPanel" Grid.Row="2" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,1,0,0" Padding="20,7,17,10">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="Pen" DockPanel.Dock="Right" Click="Pen_Click" Style="{StaticResource Small}"
+                                    Foreground="{DynamicResource ReaderAccent}" ToolTip="对着图手写，存为独立笔记">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource Glyph}" Data="{StaticResource IPen}" Width="14" Height="14"/>
+                                    <TextBlock x:Name="PenTitle" Text="手写" Margin="5,0,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="我的讲法" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="SaveStatus" Style="{StaticResource GuideLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxHeight="38"/>
+                        </DockPanel>
+                        <Grid Margin="0,4,0,0">
+                            <TextBox x:Name="Memo" MinHeight="55" MaxHeight="110" Style="{StaticResource Multiline}" TextChanged="Memo_Changed"
+                                     FontSize="14" Padding="8,5" MaxLength="32000" AutomationProperties.Name="我的讲法"/>
+                            <TextBlock x:Name="MemoHint" IsHitTestVisible="False" Margin="10,8" Style="{StaticResource GuideLabel}"
+                                       Text="用自己的话写下这一步的输入、动作和输出…"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="3" x:Name="Online" Background="{DynamicResource ReaderPanel}"
+                        Padding="20,9,17,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ReaderLine}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="Generate" Content="中文讲解" Style="{StaticResource Action}" DockPanel.Dock="Right"
+                                    Click="Generate_Click" ToolTip="先预览要发给模型的材料，确认后才发送"/>
+                            <Grid Margin="0,0,7,0">
+                                <TextBox x:Name="FocusQuestion" Style="{StaticResource Field}" FontSize="13" Padding="7,5"
+                                         MaxLength="500" TextChanged="Question_Changed" AutomationProperties.Name="向方法导师追问"/>
+                                <TextBlock x:Name="Prompt" Text="可选追问，例如为何需要这一层" Margin="8,0,5,0" FontSize="12"
+                                           IsHitTestVisible="False" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource ReaderSubtle}"/>
+                            </Grid>
+                        </DockPanel>
+                        <TextBlock x:Name="ServiceStatus" Style="{StaticResource GuideLabel}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <Border x:Name="ConfirmPanel" Grid.Column="1" Background="{DynamicResource ReaderPaper}" Padding="20,16"
+                    Visibility="Collapsed">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="核对讲解材料" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="Recipient" Style="{StaticResource GuideBody}" Margin="0,9,0,6"/>
+                        <CheckBox x:Name="IncludeImage" Click="ImageOption_Click" Foreground="{DynamicResource ReaderInk}"
+                                  Content="附上左侧这张图，使用读图模型" Margin="0,6"/>
+                        <TextBlock x:Name="ScopeNote" Style="{StaticResource GuideLabel}" Margin="0,0,0,10"/>
+                    </StackPanel>
+                    <ScrollViewer x:Name="ScopeScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="PayloadPreview" TextWrapping="Wrap" FontSize="14" LineHeight="22" Foreground="{DynamicResource ReaderProse}"/>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                        <Button Style="{StaticResource Tool}" Margin="0,0,10,0" Click="CancelSend_Click" Content="返回"/>
+                        <Button x:Name="Send" Style="{StaticResource Action}" Click="Send_Click" Content="发送并生成"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <local:HandwritingPad x:Name="Ink" Grid.Column="1"/>
+        </Grid>
+        <local:CaptionButtons Grid.RowSpan="2" Panel.ZIndex="5"/>
+    </Grid>
+</UserControl>

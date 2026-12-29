@@ -52,6 +52,7 @@ public partial class ReadingWindow : Window
         _services = services;
         InitializeComponent();
         ConnectMargins();
+        ConnectMethod();
         PictureDetail.Attach(Margins.PictureFrame, Margins.PicturePreview, Margins.Comment,
             () => $"第 {Margins.CurrentPage} 页　·　{Margins.Selected?.Label}", () => Margins.PicturePreview.Tag as byte[]);
         PictureDetail.Attach(PageNotes.ImagePaper, PageNotes.Crop, PageNotes.Comment,
@@ -438,7 +439,7 @@ public partial class ReadingWindow : Window
         Margins.SetBusy(Busy,LocalOnly);
         RefreshQuickDestination();
         UpdateCorrectionButton();
-        MarginView.IsEnabled = !Busy;
+        MethodButton.IsEnabled = MarginView.IsEnabled = !Busy;
         CompareButton.IsEnabled = Brand.IsEnabled = NewButton.IsEnabled = SaveButton.IsEnabled = ExportButton.IsEnabled = !Busy;
         ExportNotes.IsEnabled = !Busy && HasNotes;
         PageNotes.Feishu.IsEnabled = PageNotes.Export.IsEnabled = !Busy && HasNotes;
@@ -626,7 +627,7 @@ public partial class ReadingWindow : Window
     private void PlaceReaderTools(double width)
     {
         var pdf = _snapshot?.Layout.Kind == DocumentKind.Pdf;
-        var together = width >= (pdf ? 1260 : 1160) && !_focus && !_writing && !_originalOnly && !_marginMode;
+        var together = width >= (pdf ? 1340 : 1240) && !_focus && !_writing && !_originalOnly && !_marginMode;
         var holder = together ? TopModes : LowerModes;
         if (holder.Child != ReaderBar)
         {
@@ -665,6 +666,7 @@ public partial class ReadingWindow : Window
 
     private bool CanReplace()
     {
+        if (!Methods.TryClose()) return false;
         if (Busy || !MayLeaveCorrections()) return false;
         if (FlushStudy()) return true;
         if (!_dirty && !_rows.Any(HasDraft)) return true;
@@ -678,6 +680,7 @@ public partial class ReadingWindow : Window
 
     internal bool ConfirmExit()
     {
+        if (!Methods.TryClose()) return false;
         if (_closing) return true;
         if (!MayLeaveCorrections()) return false;
         if (FlushStudy() && !Busy) return true;

@@ -23,6 +23,7 @@ internal static partial class MethodChecks
         {
             theme(false);
             Handwriting(library, check, pump);
+            Guide(library, check, pump, theme);
         }
         finally
         {

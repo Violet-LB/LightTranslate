@@ -66,6 +66,7 @@ public partial class PictureViewer : UserControl
     {
         if (IsOpen || !owner.IsVisible) return;
         var version = ++_version;
+        Back.Visibility = Visibility.Visible;
         _owner = owner;
         _editor = editor;
         MemoLine.Visibility = editor.IsVisible && editor.IsEnabled && !editor.IsReadOnly
@@ -121,6 +122,7 @@ public partial class PictureViewer : UserControl
         if (_view.Bounds.IsEmpty) return;
         var box = _view.Bounds;
         _transform.Matrix = new Matrix(box.Width / _view.Image.Width, 0, 0, box.Height / _view.Image.Height, box.Left, box.Top);
+        UpdateMarker();
         ScaleText.Text = _view.Zoom <= 1 ? "适合窗口" : $"{_view.Zoom * 100:0}%";
         Sheet.Cursor = _drag != null ? Cursors.SizeAll : Cursors.Hand;
     }
@@ -142,7 +144,13 @@ public partial class PictureViewer : UserControl
     {
         var point = e.GetPosition(Stage);
         e.Handled = true;
-        if (!_view.Bounds.Contains(new ScreenRect(point.X, point.Y, 0, 0))) { Close(); return; }
+        if (!_view.Bounds.Contains(new ScreenRect(point.X, point.Y, 0, 0)))
+        {
+            if (!_diagram) Close();
+            return;
+        }
+        _pressLabel = _diagram && e.ClickCount == 1 ? DiagramAt(point) : null;
+        _startLabel = point;
         Focus();
         if (e.ClickCount == 2)
         {
@@ -158,6 +166,7 @@ public partial class PictureViewer : UserControl
 
     private void Stage_Move(object sender, MouseEventArgs e)
     {
+        if (_diagram && _drag == null) Mark(Hovered, DiagramAt(e.GetPosition(Stage)));
         if (_drag is not { } from) return;
         if (e.LeftButton != MouseButtonState.Pressed) { EndDrag(); return; }
         var at = e.GetPosition(Stage);
@@ -166,7 +175,13 @@ public partial class PictureViewer : UserControl
         Paint();
     }
 
-    private void Stage_Up(object sender, MouseButtonEventArgs e) => EndDrag();
+    private void Stage_Up(object sender, MouseButtonEventArgs e)
+    {
+        var hit = _pressLabel;
+        _pressLabel = null;
+        EndDrag();
+        if (_diagram && hit != null && (e.GetPosition(Stage) - _startLabel).Length < 5) LabelSelected?.Invoke(hit);
+    }
     private void Stage_LostCapture(object sender, MouseEventArgs e) => EndDrag();
 
     private void EndDrag()
@@ -241,7 +256,7 @@ public partial class PictureViewer : UserControl
 
     private void Backdrop_Click(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource != sender) return;
+        if (_diagram || e.OriginalSource != sender) return;
         e.Handled = true;
         Close();
     }
@@ -256,6 +271,7 @@ public partial class PictureViewer : UserControl
         _editor = null;
         MemoSummary.Text = "";
         Visibility = Visibility.Collapsed;
+        ClearDiagram();
         Artwork.Source = null;
         Caption.Text = Dimensions.Text = "";
         _view = default;

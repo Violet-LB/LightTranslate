@@ -52,6 +52,12 @@
                        AutomationProperties.Name="笔记图片"/>
             </Border>
         </Canvas>
+        <Canvas x:Name="Callouts" Grid.Row="1" Margin="22,2" IsHitTestVisible="False" ClipToBounds="True">
+            <Border x:Name="Marked" Visibility="Collapsed" BorderBrush="#E25627" BorderThickness="2"
+                    Background="#15FFB829" CornerRadius="4"/>
+            <Border x:Name="Hovered" Visibility="Collapsed" BorderBrush="#2489AF" BorderThickness="1.6"
+                    Background="#162489AF" CornerRadius="3"/>
+        </Canvas>
         <Border x:Name="MemoPanel" Grid.Row="2" Margin="22,10,22,0" CornerRadius="4" Padding="14,2"
                 Visibility="Collapsed" Background="{DynamicResource ReaderPaper}" MaxWidth="1120">
             <Border x:Name="MemoHost"/>

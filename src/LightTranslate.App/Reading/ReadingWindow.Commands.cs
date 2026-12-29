@@ -28,6 +28,7 @@ public partial class ReadingWindow
         }
         if (reading)
         {
+            Actions.Add("方法导读", "F4", "IPicture", "框架图 论文方法 步骤 串讲 复述 手写 笔记", () => _ = OpenMethodAsync());
             if (_snapshot?.Layout.Kind == DocumentKind.Pdf)
                 Actions.Add(!_pdfAvailable ? "关联原件并恢复页边译注" : _marginMode ? "返回段落阅读" : "页边译注",
                     "Ctrl+Shift+T", "IPageEdit", "PDF 原页 圈译 旁注 划线 关联", ToggleMargins);

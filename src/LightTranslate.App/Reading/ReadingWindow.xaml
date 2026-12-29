@@ -34,6 +34,10 @@
                     <Border x:Name="TopModes" Margin="4,0,5,0"/>
                     <Border x:Name="TopDivider" Style="{StaticResource VRule}" Margin="3,0,9,0" />
                     <StackPanel x:Name="ReaderTools" Orientation="Horizontal" Visibility="Collapsed">
+                        <Button x:Name="MethodButton" Style="{StaticResource Tool}" Margin="0,0,4,0" Padding="8,4"
+                                Click="Method_Click" Foreground="{DynamicResource ReaderAccent}" FontWeight="SemiBold"
+                                ToolTip="对照方法图读懂论文。没有框架图也能按正文梳理，逐步复述与手写。  F4"
+                                Content="方法导读" AutomationProperties.Name="方法导读"/>
                         <Button x:Name="MarginView" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Soft}" Margin="0,0,6,0"
                                 Click="Margin_Click" ToolTip="在 PDF 原页旁点选或圈译  Ctrl+Shift+T" Padding="8,3" Visibility="Collapsed" AutomationProperties.Name="页边译注">
                             <StackPanel Orientation="Horizontal">
@@ -609,6 +613,7 @@
                 </StackPanel>
             </Border>
         </Border>
+        <local:MethodWorkspace x:Name="Methods" Grid.RowSpan="3" Panel.ZIndex="8"/>
         <local:PictureViewer x:Name="PictureDetail" Grid.RowSpan="3" Panel.ZIndex="9"/>
     </Grid>
 </Window>
