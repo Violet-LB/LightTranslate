@@ -34,5 +34,7 @@ try {
     if ($total -eq 0) { throw "No diagnostics found for exit code 2. See $report" }
     Write-Host "Whitespace diagnostics $total in $($rows.Count) files. Over baseline $excess. See $report"
     if ($excess -gt 0) { exit 2 }
+    # Do not leak dotnet format exit code 2 to callers that check LASTEXITCODE.
+    exit 0
 }
 finally { Pop-Location }
