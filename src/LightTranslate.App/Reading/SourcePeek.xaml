@@ -1,0 +1,83 @@
+<UserControl x:Class="LightTranslate.App.SourcePeek"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource ReaderInk}" Background="{DynamicResource ReaderPanel}">
+    <UserControl.Resources><ResourceDictionary Source="ReaderStyles.xaml" /></UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <DockPanel Margin="10,8,10,5">
+            <Button Style="{StaticResource ToolIcon}" Click="Step_Click" x:Name="Back" Tag="-1" ToolTip="上一页"><Path Style="{StaticResource Glyph}" Data="{StaticResource IBack}" Width="14" Height="14" Margin="0" /></Button>
+            <TextBlock x:Name="Position" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="6,0" />
+            <Button Style="{StaticResource ToolIcon}" Click="Step_Click" x:Name="Next" Tag="1" ToolTip="下一页"><Path Style="{StaticResource Glyph}" Data="{StaticResource IArrow}" Width="14" Height="14" Margin="0" /></Button>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource Soft}" x:Name="ExitOriginal" Content="返回双语" Click="ExitOriginal_Click" Visibility="Collapsed" Margin="0,0,14,0" ToolTip="返回段落阅读  Esc"/>
+                <Button x:Name="WholePage" Style="{StaticResource Small}" Click="FitPage_Click" Content="整页" ToolTip="一屏显示整页" Padding="6,3"/>
+                <Button Style="{StaticResource ToolIcon}" Click="Zoom_Click" Content="−" Tag="-1" ToolTip="缩小原页" />
+                <Button x:Name="Zoom" Style="{StaticResource Tool}" Click="Zoom_Click" Content="适宽" Tag="0" ToolTip="适应宽度" />
+                <Button Style="{StaticResource ToolIcon}" Click="Zoom_Click" Content="+" Tag="1" ToolTip="放大原页" />
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="1" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ReaderLine}" Padding="3,0" Margin="12,0,12,2">
+            <UniformGrid Columns="4">
+                <RadioButton x:Name="Browse" Style="{StaticResource Segment}" Padding="3,4" IsChecked="True" Click="Tool_Click" ToolTip="点击跳转正文，右键直接批注" AutomationProperties.Name="定位">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Glyph}" Data="{StaticResource ICursor}" Width="13" Height="13" Margin="0,0,7,0" />
+                        <TextBlock Text="定位"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="Annotate" Style="{StaticResource Segment}" Padding="3,4" Click="Tool_Click" ToolTip="点一下图、表、公式或正文，直接写笔记" AutomationProperties.Name="点注">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Glyph}" Data="{StaticResource IPageEdit}" Width="13" Height="13" Margin="0,0,7,0" />
+                        <TextBlock Text="点注"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="Letter" Style="{StaticResource Segment}" Padding="3,4" Click="Tool_Click" ToolTip="放大后点选一个字母、符号或字符" AutomationProperties.Name="单字">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Glyph}" Data="{StaticResource ILetter}" Width="13" Height="13" Margin="0,0,7,0" />
+                        <TextBlock Text="单字"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="Region" Style="{StaticResource Segment}" Padding="3,4" Click="Tool_Click" ToolTip="拖出需要保留的原图局部，可以跨行" AutomationProperties.Name="框选">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Glyph}" Data="{StaticResource IFocus}" Width="13" Height="13" Margin="0,0,7,0" />
+                        <TextBlock Text="框选"/>
+                    </StackPanel>
+                </RadioButton>
+            </UniformGrid>
+        </Border>
+        <ScrollViewer x:Name="Viewport" Grid.Row="2" SizeChanged="Viewport_SizeChanged"
+                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource ReaderField}">
+            <Grid x:Name="Page" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,10,9,10">
+                <Image x:Name="Original" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                <Canvas x:Name="Overlay" Background="Transparent" Cursor="Hand" MouseLeftButtonDown="Locate_Click"
+                        MouseRightButtonDown="Note_RightClick" MouseMove="Area_Move" MouseLeftButtonUp="Area_Up"
+                        MouseLeave="Overlay_Leave"
+                        LostMouseCapture="Area_Lost" ClipToBounds="True">
+                    <Border x:Name="CursorBox" IsHitTestVisible="False" BorderBrush="#BE27466B" CornerRadius="3" BorderThickness="1.5" Background="#1827466B" />
+                    <Canvas x:Name="Marks" />
+                    <Border x:Name="HoverBox" Visibility="Collapsed" IsHitTestVisible="False" BorderBrush="#B4496E97"
+                            BorderThickness="1.4" CornerRadius="3" Background="#172A5485" />
+                    <Border x:Name="DragBox" Visibility="Collapsed" BorderBrush="#264F7C" BorderThickness="2" Background="#292A5485" IsHitTestVisible="False" />
+                    <Border x:Name="Lens" Width="144" Height="90" Visibility="Collapsed" IsHitTestVisible="False"
+                            BorderBrush="{DynamicResource ReaderPrimary}" BorderThickness="2" CornerRadius="4" Background="White" Padding="4">
+                        <Grid>
+                            <Rectangle>
+                                <Rectangle.Fill>
+                                    <ImageBrush x:Name="LensBrush" ImageSource="{Binding Source,ElementName=Original}" Stretch="Fill"
+                                                ViewboxUnits="RelativeToBoundingBox" />
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Path Data="M66,0 V16 M66,62 V78 M0,39 H28 M104,39 H132" Stroke="{DynamicResource ReaderPrimary}" StrokeThickness="1.5" />
+                        </Grid>
+                    </Border>
+                </Canvas>
+            </Grid>
+        </ScrollViewer>
+        <TextBlock x:Name="Hint" Grid.Row="2" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Style="{StaticResource Quiet}" TextWrapping="Wrap" />
+    </Grid>
+</UserControl>

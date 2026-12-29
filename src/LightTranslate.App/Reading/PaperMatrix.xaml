@@ -1,0 +1,114 @@
+<Window x:Class="LightTranslate.App.PaperMatrix"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:LightTranslate.App"
+        Title="文献对比 · 轻译" Width="1210" Height="757" MinWidth="842" MinHeight="522" WindowStartupLocation="CenterOwner"
+        Icon="/LightTranslate;component/Assets/LightTranslate.ico" UseLayoutRounding="True"
+        FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="{DynamicResource ReaderInk}"
+        Background="{DynamicResource ReaderPanel}">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="28" ResizeBorderThickness="5" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ReaderStyles.xaml" /></ResourceDictionary.MergedDictionaries>
+            <local:NoteThumbnail x:Key="Thumbnail" />
+            
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid Style="{StaticResource WindowLayout}" Background="{DynamicResource ReaderPanel}">
+        <local:CaptionButtons Panel.ZIndex="5" />
+        <Grid Background="{DynamicResource ReaderPanel}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Border Background="{DynamicResource ReaderPaper}" Padding="22,17,148,15" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1">
+                <DockPanel>
+                    <Button Style="{StaticResource Action}" x:Name="Send" WindowChrome.IsHitTestVisibleInChrome="True" DockPanel.Dock="Right" Click="Send_Click" Content="生成对比笔记"/>
+                    <Path Data="{StaticResource IGrid}" Style="{StaticResource Glyph}" Width="19" Height="19" Margin="0,0,12,0" Stroke="{DynamicResource ReaderAccent}"/>
+                    <TextBlock Text="文献对比" Style="{StaticResource PaperHeading}" VerticalAlignment="Center"/>
+                    <TextBlock Text="最多同时比较 4 篇" Style="{StaticResource Quiet}" Margin="14,3,0,0" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+            <Grid Grid.Row="1" x:Name="Workspace">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Padding="16" Background="{DynamicResource ReaderRail}" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,1,0">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="选择论文" Margin="3,2,0,13" Style="{StaticResource Section}"/>
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBox x:Name="Find" Style="{StaticResource Field}" MaxLength="120" Padding="29,6,5,6" TextChanged="Find_Changed" AutomationProperties.Name="按题名和研究方向筛选"/>
+                            <Path Data="{StaticResource ISearch}" Style="{StaticResource Glyph}" Width="13" Height="13" Stroke="{DynamicResource ReaderSubtle}" HorizontalAlignment="Left" Margin="10,0"/>
+                            <TextBlock x:Name="Placeholder" Text="题名或研究方向" IsHitTestVisible="False" Style="{StaticResource Quiet}" Margin="32,0" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Choices"/></ScrollViewer>
+                    </DockPanel>
+                </Border>
+                <Grid Grid.Column="1" Margin="15">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <Grid x:Name="Sheet" VerticalAlignment="Top" />
+                    </ScrollViewer>
+                    <StackPanel x:Name="NoSelection" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="410">
+                        <TextBlock Text="从文献库选择要对照的论文" FontWeight="SemiBold" FontSize="18" TextAlignment="Center"/>
+                        <TextBlock Text="在论文中选中段落或图表后，点击「文献对比」，可以把这段证据填入对应的单元格。每篇论文的对比记录都会在本机保存。" Style="{StaticResource Quiet}" Margin="0,12" TextAlignment="Center" FontSize="14" LineHeight="24"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+            <Grid x:Name="EvidencePane" Grid.Row="1" Grid.RowSpan="2" Panel.ZIndex="4" Visibility="Collapsed" Background="{DynamicResource ReaderShade}" MouseDown="EvidenceBackground">
+                <Border Background="{DynamicResource ReaderPaper}" BorderBrush="{DynamicResource FolioRule}" BorderThickness="1" CornerRadius="4"
+                        Margin="25,18,25,27" Padding="19,16,19,13" MaxWidth="910" MaxHeight="636" KeyboardNavigation.TabNavigation="Cycle">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,13">
+                            <Button x:Name="DismissEvidence" Style="{StaticResource Small}" DockPanel.Dock="Right" Content="关闭  Esc" Click="HideEvidence_Click"/>
+                            <TextBlock x:Name="EvidenceTitle" Style="{StaticResource PaperHeading}" FontSize="19" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="0,12,0,0" BorderBrush="{DynamicResource ReaderLine}">
+                            <DockPanel>
+                                <Button x:Name="LinkEvidence" DockPanel.Dock="Right" Style="{StaticResource Action}" Content="关联证据" Margin="7,0,0,0" Click="LinkEvidence_Click"/>
+                                <Button x:Name="FillEvidence" DockPanel.Dock="Right" Style="{StaticResource Outline}" Content="填入并关联" Margin="7,0,0,0" Click="FillEvidence_Click"/>
+                                <Button x:Name="GoEvidence" DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="回到出处 ↗" Click="GoEvidence_Click"/>
+                                <TextBlock x:Name="EvidenceHint" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="0,0,6,0" TextWrapping="Wrap"/>
+                            </DockPanel>
+                        </Border>
+                        <Border x:Name="ConclusionBox" DockPanel.Dock="Top" Margin="0,0,0,12" Padding="10,7" Background="{DynamicResource ReaderFocus}" BorderThickness="2,0,0,0" BorderBrush="{DynamicResource ReaderSun}">
+                            <DockPanel>
+                                <TextBlock Text="当前内容" Margin="0,1,10,0" Style="{StaticResource Quiet}"/>
+                                <TextBlock x:Name="ExistingConclusion" FontSize="13" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+                            </DockPanel>
+                        </Border>
+                        <Grid Margin="0,0,0,11">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="258"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,9">
+                                    <TextBox x:Name="EvidenceSearch" Style="{StaticResource Field}" MinHeight="35" Padding="30,5,6,5" TextChanged="EvidenceSearch_Changed" MaxLength="160" AutomationProperties.Name="检索原图、笔记或正文"/>
+                                    <Path Data="{StaticResource ISearch}" Style="{StaticResource Glyph}" Width="13" Height="13" Stroke="{DynamicResource ReaderSubtle}" HorizontalAlignment="Left" Margin="10,0"/>
+                                    <TextBlock x:Name="EvidencePrompt" Text="图注、关键词或原句" IsHitTestVisible="False" Margin="32,0,0,0" Style="{StaticResource Quiet}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <ListBox x:Name="EvidenceList" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         ItemContainerStyle="{StaticResource MarginRow}" VirtualizingPanel.ScrollUnit="Pixel" SelectionChanged="EvidenceSelected" AutomationProperties.Name="原图、笔记和原文">
+                                    <ListBox.ItemTemplate><DataTemplate>
+                                        <StackPanel Margin="9,8">
+                                            <TextBlock Text="{Binding Code}" Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderAccent}"/>
+                                            <TextBlock Text="{Binding Item.Summary}" FontSize="13.5" LineHeight="21" TextWrapping="Wrap" MaxHeight="44" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                            <Border Grid.Column="1" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="1,0,0,0" Margin="13,0,0,0" Padding="18,0,0,0">
+                                <ScrollViewer x:Name="EvidenceScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="Proof" Margin="0,0,9,0"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+            <Border Grid.Row="2" Padding="19,11" Background="{DynamicResource ReaderPaper}" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <Button Style="{StaticResource Outline}" Content="保存记录" Click="Save_Click" DockPanel.Dock="Right" />
+                    <Button x:Name="UndoBinding" Click="UndoBinding_Click" DockPanel.Dock="Right" Content="撤销关联" ToolTip="撤销上次绑定或解除，保留之后单独编辑的内容" Margin="3,0,9,0" Visibility="Collapsed" Style="{StaticResource Soft}"/>
+                    <TextBlock x:Name="Tip" Text="点击单元格下的 + 证据，或在空白处按 / ，可关联原图与原句。生成笔记时附上出处。" TextWrapping="Wrap" Foreground="{DynamicResource ReaderSubtle}" Margin="0,0,11,0" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

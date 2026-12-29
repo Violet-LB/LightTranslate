@@ -1,0 +1,468 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <FontFamily x:Key="BookFace">Georgia, Noto Serif SC, STZhongsong, Microsoft YaHei UI</FontFamily>
+    <FontFamily x:Key="BookText">Georgia, Noto Serif SC, Microsoft YaHei UI</FontFamily>
+    <FontFamily x:Key="UiFace">Segoe UI, Microsoft YaHei UI</FontFamily>
+    <FontFamily x:Key="FigureFace">Consolas, Microsoft YaHei UI</FontFamily>
+    <Geometry x:Key="IPaper">M4 5V20Q4 22 6 22H19V3H6Q4 3 4 5M4 19Q4 17 6 17H19M9 3V10L11 8L13 10V3</Geometry>
+    <Geometry x:Key="IMore">M4 11A1 1 0 1 0 4 13A1 1 0 1 0 4 11 M12 11A1 1 0 1 0 12 13A1 1 0 1 0 12 11 M20 11A1 1 0 1 0 20 13A1 1 0 1 0 20 11</Geometry>
+    <Geometry x:Key="ISlant">M5 19L19 5M6 5H19V18</Geometry>
+    <Geometry x:Key="IBinder">M7 2H18Q20 2 20 4V20Q20 22 18 22H7Q5 22 5 20V4Q5 2 7 2ZM2 6H7M2 12H7M2 18H7M11 7H16M11 11H15</Geometry>
+    <Geometry x:Key="ICaret">M6 9L12 15L18 9</Geometry>
+    <Geometry x:Key="IBars">M2 4H22M2 10H17M2 16H20M2 22H13</Geometry>
+    <Geometry x:Key="IOpen">M3,7 L3,5 Q3,3 5,3 H10 L13,6 H20 Q22,6 22,8 V9 M2,10 H22 L20,19 Q19.5,21 18,21 H5 Q3.5,21 3.2,19 Z</Geometry>
+    <Geometry x:Key="IBook">M12,5 Q8,2 2,4 V20 Q7,18 12,21 Q17,18 22,20 V4 Q16,2 12,5 V21 M5,8 Q7,7 9,8 M15,8 Q17,7 19,8</Geometry>
+    <Geometry x:Key="IScan">M3,9 V5 Q3,3 5,3 H9 M15,3 H19 Q21,3 21,5 V9 M21,15 V19 Q21,21 19,21 H15 M9,21 H5 Q3,21 3,19 V15 M2,12 H22 M8,8 H16 M8,16 H13</Geometry>
+    <Geometry x:Key="IPen">M3,21 L4,16 L17,3 Q18,2 19,3 L21,5 Q22,6 21,7 L8,20 Z M14,6 L18,10 M12,21 H22</Geometry>
+    <Geometry x:Key="INote">M18,4 H20 Q21,4 21,6 V15 L15,21 H5 Q3,21 3,19 V5 Q3,3 5,3 H15 M15,21 V15 H21 M7,8 H16 M7,12 H12</Geometry>
+    <Geometry x:Key="IList">M3,5 H5 M9,5 H21 M3,12 H5 M9,12 H21 M3,19 H5 M9,19 H21</Geometry>
+    <Geometry x:Key="ISettings">M2,6 H7 M11,6 H22 M2,18 H13 M17,18 H22 M7,6 A2,2 0 1 1 11,6 A2,2 0 1 1 7,6 M13,18 A2,2 0 1 1 17,18 A2,2 0 1 1 13,18</Geometry>
+    <Geometry x:Key="ISave">M4,3 H17 L21,7 V20 Q21,21 20,21 H4 Q3,21 3,20 V4 Q3,3 4,3 M7,3 V9 H16 V3 M7,21 V14 H17 V21</Geometry>
+    <Geometry x:Key="IExport">M12,2 V16 M6,10 L12,16 18,10 M3,15 V20 Q3,22 5,22 H19 Q21,22 21,20 V15</Geometry>
+    <Geometry x:Key="IClose">M5,5 L19,19 M19,5 L5,19</Geometry>
+    <Geometry x:Key="IFocus">M3,9 V3 H9 M15,3 H21 V9 M21,15 V21 H15 M9,21 H3 V15</Geometry>
+    <Geometry x:Key="ISearch">M17.5,10 A7.5,7.5 0 1 1 2.5,10 A7.5,7.5 0 1 1 17.5,10 M15.5,15.5 L22,22</Geometry>
+    <Geometry x:Key="ILeft">M3,3 H21 V21 H3 Z M9,3 V21</Geometry>
+    <Geometry x:Key="IRight">M3,3 H21 V21 H3 Z M15,3 V21</Geometry>
+    <Geometry x:Key="IArrow">M3,12 H21 M14,5 L21,12 14,19</Geometry>
+    <Geometry x:Key="IBack">M21,12 H3 M10,5 L3,12 10,19</Geometry>
+    <Geometry x:Key="IUp">M4,16 L12,8 20,16</Geometry>
+    <Geometry x:Key="IDown">M4,8 L12,16 20,8</Geometry>
+    <Geometry x:Key="ICheck">M3,12 L9,18 L21,5</Geometry>
+    <Geometry x:Key="ICopy">M9,9 H21 V21 H9 Z M5,15 H3 V3 H15 V5</Geometry>
+    <Geometry x:Key="ILock">M5,10 H19 Q20,10 20,11 V20 Q20,21 19,21 H5 Q4,21 4,20 V11 Q4,10 5,10 M7,10 V7 A5,5 0 1 1 17,7 V10 M12,14 V17</Geometry>
+    <Geometry x:Key="IFile">M5,2 H14 L20,8 V22 H5 Q4,22 4,21 V3 Q4,2 5,2 M14,2 V8 H20 M8,12 H16 M8,16 H14</Geometry>
+    <Geometry x:Key="IPages">M2,4 H10 V20 H2 Z M14,4 H22 V20 H14 Z M5,8 H7 M17,8 H19 M5,12 H7 M17,12 H19</Geometry>
+    <Geometry x:Key="IPlus">M12,3 V21 M3,12 H21</Geometry>
+    <Geometry x:Key="IQuote">M4,3 H20 Q22,3 22,5 V15 Q22,17 20,17 H11 L5,21 V17 H4 Q2,17 2,15 V5 Q2,3 4,3 M7,8 H17 M7,12 H14</Geometry>
+    <Geometry x:Key="IChart">M3,3 V21 H22 M7,15 V10 M13,15 V5 M19,15 V8</Geometry>
+    <Geometry x:Key="IFlag">M5,22 V3 C10,0 15,6 21,3 V14 C15,17 10,11 5,14</Geometry>
+    <Geometry x:Key="ITag">M3,3 H13 L22,12 12,22 3,13 Z M8,7 A1,1 0 1 0 8,9 A1,1 0 1 0 8,7</Geometry>
+    <Geometry x:Key="IVoice">M2,9 H6 L12,4 V20 L6,15 H2 Z M16,8 C19,10 19,14 16,16 M19,5 C24,9 24,15 19,19</Geometry>
+    <Geometry x:Key="IStack">M3,7 L12,2 L21,7 12,12 Z M3,12 L12,17 21,12 M3,17 L12,22 21,17</Geometry>
+    <Geometry x:Key="IReview">M3,6 H13 M3,11 H10 M3,16 H8 M13,16 L16,19 22,11</Geometry>
+
+    <Geometry x:Key="IHome">M3 10 L12 2.8 21 10 V19 Q21 21 19 21 H5 Q3 21 3 19Z M9 21 V14 H15 V21</Geometry>
+    <Geometry x:Key="IShelf">M3 4 Q3 3 4 3 H8 V21 H4 Q3 21 3 20Z M3 8 H8 M12 3 V21 M16 5 L19 4 23 20 20 21Z</Geometry>
+    <Geometry x:Key="IPageEdit">M20 13 V19 Q20 21 18 21 H5 Q3 21 3 19 V6 Q3 4 5 4 H11 M9 12 L18 3 Q19 2 20 3 L21 4 Q22 5 21 6 L12 15 8 16Z M16 5 L19 8</Geometry>
+    <Geometry x:Key="IClipboard">M8 5 H5 Q4 5 4 7 V20 Q4 22 6 22 H18 Q20 22 20 20 V7 Q20 5 18 5 H16 M10 2 H14 Q16 2 16 4 V6 H8 V4 Q8 2 10 2Z M8 11 H16 M8 15 H14</Geometry>
+    <Geometry x:Key="ILanguage">M2 5 H14 M8 2 V5 M12 5 Q10 14 2 18 M5 9 Q7 13 11 15 M12 22 L17 10 L22 22 M14 18 H20</Geometry>
+    <Geometry x:Key="ITextScan">M3 8 V5 Q3 3 5 3 H8 M16 3 H19 Q21 3 21 5 V8 M21 16 V19 Q21 21 19 21 H16 M8 21 H5 Q3 21 3 19 V16 M8 9 V8 H16 V9 M12 8 V16 M10 16 H14</Geometry>
+    <Geometry x:Key="ICursor">M4 3 L20 11 L13 13 11 20Z M14 14 L21 21</Geometry>
+    <Geometry x:Key="IForward">M9 5 L16 12 9 19</Geometry>
+    <Geometry x:Key="IBookmark">M6 3H18Q19 3 19 5V22L12 17L5 22V5Q5 3 6 3Z</Geometry>
+    <Geometry x:Key="ICheckCircle">M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 M7 12 L11 16 L17 9</Geometry>
+    <Geometry x:Key="IClip">M20 11 L11 20 C5 26 -2 18 4 12 L13 3 C18 -1 24 5 19 10 L10 19 C7 21 4 18 7 15 L15 7</Geometry>
+    <Geometry x:Key="IGrid">M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z</Geometry>
+    <Geometry x:Key="IPin">M7 3H17 M8 3V9L5 13V15H19V13L16 9V3 M12 15V22</Geometry>
+    <Geometry x:Key="ILetter">M3 7V5H21V7 M12 5V20 M8 20H16</Geometry>
+    <Geometry x:Key="IPicture">M3 5Q3 3 5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19Z M3 17L9 11 13 15 16 12 21 17 M17 8A1.5 1.5 0 1 1 14 8A1.5 1.5 0 1 1 17 8</Geometry>
+    <Geometry x:Key="IClock">M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M12 6V12L16 14</Geometry>
+
+    <ControlTemplate x:Key="HorizontalReaderScroll" TargetType="ScrollBar">
+        <Grid Background="Transparent">
+            <Track x:Name="PART_Track" Orientation="Horizontal" IsDirectionReversed="False">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Command="ScrollBar.PageLeftCommand" Opacity="0" />
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Opacity="0.45">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border Margin="2" CornerRadius="4" Background="{DynamicResource ReaderSubtle}" />
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Command="ScrollBar.PageRightCommand" Opacity="0" />
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+    <Style TargetType="ScrollBar">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="Transparent">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True" IsEnabled="{TemplateBinding IsEnabled}">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb x:Name="Handle" Background="{DynamicResource ReaderSubtle}" Opacity="0.25">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Margin="2" CornerRadius="4" Background="{TemplateBinding Background}" />
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Handle" Property="Opacity" Value="0.85"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="Height" Value="11" />
+                <Setter Property="Template" Value="{DynamicResource HorizontalReaderScroll}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <BooleanToVisibilityConverter x:Key="BoolVisible" />
+    <Style x:Key="WindowLayout" TargetType="Grid">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                <Setter Property="Margin" Value="{x:Static SystemParameters.WindowResizeBorderThickness}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Glyph" TargetType="Path">
+        <Setter Property="Stroke" Value="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
+        <Setter Property="StrokeThickness" Value="1.45" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+        <Setter Property="StrokeStartLineCap" Value="Round" />
+        <Setter Property="StrokeEndLineCap" Value="Round" />
+        <Setter Property="Stretch" Value="Uniform" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style x:Key="Quiet" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ReaderSubtle}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="LineHeight" Value="20" />
+    </Style>
+    <Style x:Key="Section" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="Tool" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource ReaderSubtle}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Frame" BorderBrush="{TemplateBinding BorderBrush}"
+                            Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="4" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ReaderActive}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Frame" Property="Opacity" Value="0.68" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Frame" Property="Opacity" Value="0.47" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="ToolIcon" TargetType="Button" BasedOn="{StaticResource Tool}">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style x:Key="Small" TargetType="Button" BasedOn="{StaticResource Tool}">
+        <Setter Property="Padding" Value="7,3" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style x:Key="Outline" TargetType="Button" BasedOn="{StaticResource Tool}">
+        <Setter Property="Background" Value="{DynamicResource ReaderPaper}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ReaderLine}" />
+        <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+    </Style>
+    <Style x:Key="Soft" TargetType="Button" BasedOn="{StaticResource Tool}">
+        <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
+        <Setter Property="Background" Value="{DynamicResource ReaderActive}" />
+    </Style>
+    <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource Tool}">
+        <Setter Property="Background" Value="{DynamicResource ReaderPrimary}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="15,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Frame" Padding="{TemplateBinding Padding}" BorderThickness="1"
+                            BorderBrush="{TemplateBinding BorderBrush}" CornerRadius="4"
+                            Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ReaderPrimaryHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Frame" Property="Opacity" Value="0.8" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ReaderInk}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Frame" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Switch" TargetType="RadioButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource ReaderSubtle}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                            BorderThickness="1" x:Name="Border" CornerRadius="3">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource ReaderField}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource ReaderActive}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ReaderAccent}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter Property="BorderBrush" TargetName="Border" Value="{DynamicResource ReaderAccent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 文稿模式和边栏页签只通过基线标识，不在内容上叠第二个按钮框。 -->
+    <Style x:Key="Segment" TargetType="RadioButton" BasedOn="{StaticResource Switch}">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="9,3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid Background="Transparent">
+                        <Border x:Name="Hot" Margin="1,3" CornerRadius="3" BorderThickness="1">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                        </Border>
+                        <Border x:Name="Mark" Height="2" Margin="7,0,7,0" VerticalAlignment="Bottom" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hot" Property="Background" Value="{DynamicResource ReaderField}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource ReaderTitle}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource ReaderTitle}"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter TargetName="Mark" Property="Background" Value="{DynamicResource ReaderSun}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Hot" Property="BorderBrush" Value="{DynamicResource ReaderAccent}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="PaperHeading" TargetType="TextBlock" BasedOn="{StaticResource Section}">
+        <Setter Property="FontFamily" Value="{StaticResource BookFace}"/>
+        <Setter Property="FontSize" Value="21"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="{DynamicResource ReaderTitle}"/>
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+    </Style>
+    <Style x:Key="TypeIndex" TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+        <Setter Property="FontFamily" Value="{StaticResource FigureFace}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{DynamicResource FolioIndex}"/>
+    </Style>
+    <Style x:Key="Bare" TargetType="Button" BasedOn="{StaticResource Tool}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Foreground" Value="{DynamicResource ReaderInk}"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Body" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent" Background="{TemplateBinding Background}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Body" Property="Background" Value="{DynamicResource ReaderField}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Body" Property="Opacity" Value=".71"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Body" Property="BorderBrush" Value="{DynamicResource ReaderAccent}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Body" Property="Opacity" Value=".45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="KeyHint" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource ReaderSubtle}" />
+    </Style>
+    <Style x:Key="Field" TargetType="TextBox">
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+        <Setter Property="Background" Value="{DynamicResource ReaderPaper}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource ReaderAccent}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource ReaderJade}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ReaderLine}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Base" Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="4" BorderBrush="{TemplateBinding BorderBrush}" SnapsToDevicePixels="True">
+                        <ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" Focusable="False" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Base" Property="BorderBrush" Value="{DynamicResource ReaderAccent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Base" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Multiline" TargetType="TextBox" BasedOn="{StaticResource Field}">
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="AcceptsReturn" Value="True" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="SpellCheck.IsEnabled" Value="False" />
+    </Style>
+    <Style x:Key="Manuscript" TargetType="TextBox" BasedOn="{StaticResource Multiline}">
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0,4" />
+        <Setter Property="FontSize" Value="15.5" />
+        <Setter Property="TextBlock.LineHeight" Value="27" />
+    </Style>
+    <Style x:Key="Surface" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource ReaderPaper}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ReaderLine}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style x:Key="Rule" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource ReaderLine}" />
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Margin" Value="0,18" />
+    </Style>
+    <Style x:Key="VRule" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource ReaderLine}" />
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Margin" Value="9,0" />
+    </Style>
+    <Style x:Key="MarginRow" TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource ReaderInk}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Body" Background="Transparent" BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Stretch" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Body" Property="Background" Value="{DynamicResource ReaderField}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Body" Property="BorderBrush" Value="{DynamicResource ReaderSun}"/>
+                            <Setter TargetName="Body" Property="Background" Value="{DynamicResource FolioSelection}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Body" Property="BorderBrush" Value="{DynamicResource ReaderAccent}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="ListRow" TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource ReaderInk}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Base" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Stretch" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" TargetName="Base" Value="{DynamicResource ReaderPanel}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" TargetName="Base" Value="{DynamicResource ReaderFocus}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

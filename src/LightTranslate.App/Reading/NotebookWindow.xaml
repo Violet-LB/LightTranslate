@@ -1,0 +1,370 @@
+<Window x:Class="LightTranslate.App.NotebookWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:LightTranslate.App"
+        Title="研究笔记 · 轻译" Width="1280" Height="820" MinWidth="860" MinHeight="560" WindowStartupLocation="CenterOwner"
+        Icon="/LightTranslate;component/Assets/LightTranslate.ico" UseLayoutRounding="True"
+        FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="{DynamicResource ReaderInk}"
+        Background="{DynamicResource ReaderPanel}">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="28" ResizeBorderThickness="5" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ReaderStyles.xaml" /></ResourceDictionary.MergedDictionaries>
+            <local:NoteThumbnail x:Key="Thumbnail" />
+            
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid Style="{StaticResource WindowLayout}" Background="{DynamicResource ReaderPanel}">
+        <local:CaptionButtons Panel.ZIndex="5" />
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border Padding="17,10,151,10" Background="{DynamicResource ReaderPaper}" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1">
+                <StackPanel>
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True" DockPanel.Dock="Right">
+                        <Button x:Name="FocusMode" Style="{StaticResource ToolIcon}" Click="Focus_Click" AutomationProperties.Name="专注书写" ToolTip="专注书写  F11">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource IFocus}" Width="15" Height="15"/>
+                        </Button>
+                        <Button x:Name="ToggleSource" Content="取材" Style="{StaticResource Tool}" Click="ToggleSource_Click" ToolTip="展开或收起文献素材" />
+                        <Button Content="保存版本" Style="{StaticResource Tool}" Click="Checkpoint_Click" ToolTip="本机加密保存  Ctrl+S"/>
+                        <Button x:Name="PreviewButton" Style="{StaticResource Soft}" Margin="8,0" Click="Preview_Click" Content="预览" />
+                        <Button x:Name="Export" Style="{StaticResource Action}" Click="Export_Click" Margin="8,0,0,0" ToolTip="导出本地文件  Ctrl+E">
+                            <StackPanel Orientation="Horizontal"><Path Data="{StaticResource IExport}" Style="{StaticResource Glyph}" Width="14" Height="14" Margin="0,0,7,0"/><TextBlock x:Name="ExportLabel" Text="导出飞书版"/></StackPanel>
+                        </Button>
+                        <Button x:Name="ExportSettings" Click="Settings_Click" Style="{StaticResource Action}" Margin="1,0,0,0" Padding="9,4" MinWidth="22" ToolTip="选择范围与格式 · Word、PDF、Markdown" AutomationProperties.Name="导出范围与格式">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource IDown}" Width="11" Height="7" Margin="0" Stroke="White"/>
+                        </Button>
+                    </StackPanel>
+                    <Image Width="27" Height="27" Source="/LightTranslate;component/Assets/LightTranslate.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="研究笔记" Style="{StaticResource PaperHeading}" FontSize="17" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    <Border Style="{StaticResource VRule}" Margin="10,0"/>
+                    <TextBlock x:Name="WindowName" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ReaderSubtle}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" x:Name="ExportOptions" Visibility="Collapsed" Margin="0,9,0,0">
+                    <TextBlock Text="导出范围" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="ExportRange" Width="106" Padding="6,4" MinHeight="33" Margin="0,0,6,0" SelectedIndex="0" SelectionChanged="RangeChanged"
+                                  AutomationProperties.Name="导出范围" ToolTip="本节从上一个一级标题到下一个一级标题之前。新增改动只统计自上次飞书版导出以来新增或编辑的条目。">
+                            <ComboBoxItem Content="整篇"/><ComboBoxItem Content="本节"/><ComboBoxItem Content="当前条目"/><ComboBoxItem Content="新增改动"/>
+                        </ComboBox>
+                        <TextBlock Text="文档格式" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="15,0,12,0"/>
+                        <ComboBox x:Name="ExportType" SelectionChanged="RangeChanged" Width="118" Padding="7,4" MinHeight="33" SelectedIndex="0" AutomationProperties.Name="笔记导出格式">
+                            <ComboBoxItem Content="飞书版"/><ComboBoxItem Content="Word"/><ComboBoxItem Content="PDF"/><ComboBoxItem Content="Markdown"/>
+                        </ComboBox>
+                    <Button Style="{StaticResource Tool}" Content="完成" Margin="6,0,0,0" Click="Settings_Click"/>
+                </StackPanel>
+                </StackPanel>
+            </Border>
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="Rail" Width="245"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="Clips" Width="302"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="OutlinePane" Background="{DynamicResource ReaderRail}" Padding="13,17,13,13" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource ReaderLine}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="8,0,7,13">
+                            <TextBlock Text="大纲" Style="{StaticResource PaperHeading}" FontSize="17"/>
+                            <TextBlock x:Name="ItemCount" Style="{StaticResource Quiet}" HorizontalAlignment="Right"/>
+                        </DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,11,0,0">
+                            <TextBlock Style="{StaticResource Quiet}" Text="拖动调整顺序" HorizontalAlignment="Center" Margin="0,0,0,8" Visibility="Collapsed"/>
+                            <UniformGrid Columns="3">
+                                <Button x:Name="Up" Click="Move_Click" Tag="-1" Style="{StaticResource Tool}" ToolTip="上移条目" AutomationProperties.Name="上移条目"><Path Data="{StaticResource IUp}" Style="{StaticResource Glyph}" Width="12" Height="12"/></Button>
+                                <Button x:Name="Down" Click="Move_Click" Tag="1" Style="{StaticResource Tool}" ToolTip="下移条目" AutomationProperties.Name="下移条目"><Path Data="{StaticResource IDown}" Style="{StaticResource Glyph}" Width="12" Height="12"/></Button>
+                                <Button x:Name="Remove" Click="Remove_Click" Content="移除" Style="{StaticResource Tool}" Foreground="{DynamicResource DangerBrush}" Padding="3" Margin="1"/>
+                            </UniformGrid>
+                            <Button x:Name="Undo" Style="{StaticResource Soft}" Click="Undo_Click" Visibility="Collapsed" Margin="0,5,0,0" Content="撤销移除"/>
+                        </StackPanel>
+                        <ListBox x:Name="Outline" ItemContainerStyle="{StaticResource MarginRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 Background="Transparent" BorderThickness="0" AllowDrop="True" SelectionChanged="Selected" PreviewMouseLeftButtonDown="BeginDrag"
+                                 PreviewMouseMove="TryDrag" Drop="DropItem" DragOver="DragOverItem" AutomationProperties.Name="研究笔记大纲">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="{Binding Indent}" ToolTip="{Binding Summary}">
+                                        <TextBlock Text="{Binding Number}" x:Name="Ordinal" Style="{StaticResource TypeIndex}" FontSize="11.5" MinWidth="18" Margin="3,0,2,0" VerticalAlignment="Center" Cursor="SizeAll"/>
+                                        <TextBlock Text="{Binding Symbol}" Style="{StaticResource Quiet}" Foreground="{DynamicResource FolioIndex}" FontSize="11.5" MinWidth="15" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="LineLabel" Text="{Binding Summary}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Heading}" Value="True">
+                                            <Setter TargetName="LineLabel" Property="FontWeight" Value="Bold"/>
+                                            <Setter TargetName="LineLabel" Property="Foreground" Value="{DynamicResource ReaderTitle}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
+                                            <Setter TargetName="Ordinal" Property="Foreground" Value="{DynamicResource ReaderSun}"/>
+                                            <Setter TargetName="Ordinal" Property="FontWeight" Value="Bold"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+                <Grid Grid.Column="1" Background="{DynamicResource ReaderPaper}">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <StackPanel Margin="26,16,26,0" MaxWidth="714">
+                        <TextBox x:Name="NameBox" Style="{StaticResource Field}" Background="Transparent" FontSize="24" FontFamily="Georgia, Noto Serif SC, Microsoft YaHei UI" FontWeight="Bold" Foreground="{DynamicResource ReaderTitle}" Padding="5,5" BorderThickness="0"
+                                 MaxLength="150" TextChanged="NameChanged" AutomationProperties.Name="笔记名称" ToolTip="点击编辑整篇标题" />
+                        <WrapPanel x:Name="InsertBar" Margin="0,7,0,6">
+                            <StackPanel Orientation="Horizontal" Margin="8,0,5,0" VerticalAlignment="Center">
+                                <Path Style="{StaticResource Glyph}" Data="{StaticResource IPlus}" Width="11" Height="11" VerticalAlignment="Center" Margin="0,0,6,0" Stroke="{DynamicResource ReaderSubtle}"/>
+                                <TextBlock Text="插入" Style="{StaticResource Quiet}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button Tag="Section" Style="{StaticResource Tool}" MinHeight="28" Padding="8,3" Click="Insert_Click" ToolTip="插入标题" AutomationProperties.Name="插入标题" Content="H1"/>
+                            <Button Tag="Subheading" Style="{StaticResource Tool}" MinHeight="28" Padding="8,3" Click="Insert_Click" ToolTip="插入小标题" AutomationProperties.Name="插入小标题" Content="H2"/>
+                            <Button Tag="Text" Style="{StaticResource Tool}" MinHeight="28" Padding="8,3" Click="Insert_Click" ToolTip="插入正文" AutomationProperties.Name="插入正文" Content="正文"/>
+                            <Button Tag="Formula" Style="{StaticResource Tool}" MinHeight="28" Padding="8,3" Click="Insert_Click" ToolTip="插入公式" AutomationProperties.Name="插入公式" Content="公式"/>
+                            <Button Tag="Table" Style="{StaticResource Tool}" MinHeight="28" Padding="8,3" Click="Insert_Click" ToolTip="插入表格" AutomationProperties.Name="插入表格" Content="表格"/>
+                            <Border Style="{StaticResource VRule}" Height="14" Margin="5,0"/>
+                            <Button x:Name="InsertReference" Click="Quote_Click" Style="{StaticResource Small}" Content="/ 引用" Padding="8,3" MinHeight="28" Foreground="{DynamicResource ReaderAccent}" ToolTip="引用最近的论文图表和摘录　Ctrl+/"/>
+                            <Button x:Name="FindBlock" Style="{StaticResource ToolIcon}" Width="28" Height="28" Click="FindBlock_Click" ToolTip="查找本篇笔记　Ctrl+F" AutomationProperties.Name="查找本篇笔记">
+                                <Path Style="{StaticResource Glyph}" Width="13" Height="13" Data="{StaticResource ISearch}"/>
+                            </Button>
+                        </WrapPanel>
+                        <Border Style="{StaticResource Rule}" Margin="0"/>
+                        <Border x:Name="DuplicateBar" Visibility="Collapsed" Padding="9,8" Background="{DynamicResource ReaderFocus}" BorderBrush="{DynamicResource ReaderSun}" BorderThickness="2,0,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="DuplicateHint" Style="{StaticResource Quiet}" TextWrapping="Wrap" MaxHeight="42" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+                                <WrapPanel Margin="0,4,0,0">
+                                    <Button x:Name="ReuseMaterial" Content="去已有位置" Tag="Jump" Click="Reuse_Click" Style="{StaticResource Soft}" MinHeight="27"/>
+                                    <Button x:Name="KeepFresh" Content="只插新材料" Tag="Fresh" Click="Reuse_Click" Style="{StaticResource Small}" MinHeight="27"/>
+                                    <Button x:Name="KeepBoth" Content="仍然插入" Tag="Both" Click="Reuse_Click" Style="{StaticResource Small}" MinHeight="27"/>
+                                    <Button Content="取消" Click="Reuse_Click" Style="{StaticResource Small}" MinHeight="27"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <ListBox x:Name="MainScroll" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.CacheLength=".7,1" Padding="0,8,0,100"
+                             AutomationProperties.Name="连续研究笔记">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Focusable" Value="False"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Template">
+                                    <Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter HorizontalAlignment="Stretch"/></ControlTemplate></Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="15,0,24,1" BorderThickness="2,0,0,0" BorderBrush="Transparent"
+                                        Padding="15,9,6,9" MaxWidth="743" MinHeight="32"
+                                        Loaded="Leaf_Loaded" Unloaded="Leaf_Unloaded" DataContextChanged="Leaf_Content"
+                                        PreviewMouseLeftButtonDown="Leaf_Click" AllowDrop="True" Drop="Leaf_Drop" DragOver="Leaf_DragOver" DragLeave="Leaf_DragLeave">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Style.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource ReaderMist}"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Border x:Name="EditorParking" Visibility="Collapsed">
+                        <StackPanel x:Name="EditPane">
+                            <DockPanel Margin="0,0,0,2">
+                                <Button x:Name="GroupButton" DockPanel.Dock="Right" Style="{StaticResource Small}" Click="Group_Click" Margin="8,0,0,0" Content="与上图合并" Visibility="Collapsed"/>
+                                <Button DockPanel.Dock="Right" x:Name="Follow" Style="{StaticResource Small}" Foreground="{DynamicResource ReaderAccent}" Click="Follow_Click" Content="回到出处 ↗" />
+                                <TextBlock x:Name="Kind" Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderAccent}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Grid>
+                                <TextBox x:Name="ItemTitle" Style="{StaticResource Field}" Background="Transparent" FontFamily="{StaticResource BookFace}" FontSize="19" FontWeight="SemiBold" MaxLength="300" TextChanged="ContentChanged"
+                                         TextWrapping="Wrap" Padding="1,6" BorderThickness="0" AutomationProperties.Name="条目标题"/>
+                                <TextBlock x:Name="HeadingHint" Text="标题（可选）" Style="{StaticResource Quiet}" Margin="2,0" FontSize="16" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            </Grid>
+                            <TextBlock x:Name="Source" Style="{StaticResource Quiet}" Margin="0,2,0,9" />
+                            <StackPanel x:Name="GroupView" />
+                            <Border x:Name="ImagePaper" Background="White" Padding="5">
+                                <Image x:Name="Artwork" MaxHeight="265" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Border>
+                            <Border x:Name="Cited" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="0,11,0,3">
+                                <StackPanel>
+                                    <local:MathTextView x:Name="Quote" Role="Original" ReadingScale="0.86"/>
+                                    <local:MathTextView x:Name="Translated" Role="Translation" ReadingScale="0.9" />
+                                </StackPanel>
+                            </Border>
+                            <Expander x:Name="ContextPanel" Header="正文依据" Margin="0,8" Foreground="{DynamicResource ReaderProse}">
+                                <TextBlock x:Name="ContextText" TextWrapping="Wrap" LineHeight="23" Margin="0,6" />
+                            </Expander>
+                            <StackPanel x:Name="TablePanel" Margin="0,9">
+                                <DockPanel Margin="0,0,0,7">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Tag="Column" Click="ExpandGrid" Content="＋ 列"/>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Tag="Row" Click="ExpandGrid" Content="＋ 行"/>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Click="PasteGrid" Content="粘贴表格" ToolTip="将剪贴板中的制表符分隔文本作为新表插入"/>
+                                    <TextBlock Style="{StaticResource Quiet}" Text="首行为表头" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <ScrollViewer x:Name="TableScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MaxHeight="325">
+                                    <Grid x:Name="Cells"/>
+                                </ScrollViewer>
+                                <StackPanel x:Name="CellSources" Visibility="Collapsed" Margin="0,12,0,0">
+                                    <TextBlock Style="{StaticResource Section}" Text="对比证据" Margin="0,0,0,4"/>
+                                    <TextBlock Style="{StaticResource Quiet}" Text="点击编号回查原文。预览与导出会在表格内标注编号，并附上证据快照。" Margin="0,0,0,5"/>
+                                    <ItemsControl x:Name="LinkedCells">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource Bare}" Padding="4,6" HorizontalContentAlignment="Stretch" Click="CellSource_Click" ToolTip="回到论文出处">
+                                                    <DockPanel>
+                                                        <TextBlock Text="{Binding Mark}" Style="{StaticResource TypeIndex}" Foreground="{DynamicResource ReaderAccent}" Width="55" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="↗" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                        <Border x:Name="PreviewThumb" Width="78" Height="45" Background="White" Margin="1,0,12,0" Padding="3" BorderThickness="1" BorderBrush="{DynamicResource ReaderLine}">
+                                                            <Image Source="{Binding Material.Image,Converter={StaticResource Thumbnail}}" Stretch="Uniform"/>
+                                                        </Border>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Material.Summary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                                                                <Run Text="{Binding Field,Mode=OneWay}"/><Run Text="　"/><Run Text="{Binding Material.Citation,Mode=OneWay}"/>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                                <DataTemplate.Triggers><DataTrigger Binding="{Binding Material.Image}" Value="{x:Null}"><Setter TargetName="PreviewThumb" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                            <DockPanel Margin="0,5,0,0">
+                                <Button x:Name="WritingPrompt" Style="{StaticResource Small}" DockPanel.Dock="Right" Click="Template_Click" Content="插入研读提纲"/>
+                                <TextBlock x:Name="BodyLabel" Text="我的笔记" Style="{StaticResource Quiet}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <Grid>
+                                <TextBox x:Name="Body" PreviewTextInput="Body_PreviewTextInput" Style="{StaticResource Manuscript}" MinHeight="50" MaxHeight="520" FontSize="16" TextBlock.LineHeight="27"
+                                         MaxLength="64000" TextChanged="ContentChanged" Padding="1,5" AutomationProperties.Name="研究笔记正文" />
+                                <TextBlock x:Name="BodyHint" Style="{StaticResource Quiet}" Margin="2,7,0,0" FontSize="14" IsHitTestVisible="False"/>
+                            </Grid>
+                            <StackPanel x:Name="Formula" Margin="0,16,0,6">
+                                <TextBlock Style="{StaticResource Quiet}" Text="公式预览" Margin="0,0,0,7"/>
+                                <local:MathTextView x:Name="Rendered" Role="Translation" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="Welcome" Grid.Row="1" AllowDrop="True" DragOver="Welcome_DragOver" Drop="Welcome_Drop" Style="{StaticResource Bare}" Click="Insert_Click" Tag="Text" VerticalAlignment="Top" Padding="12,17" Margin="20,10,20,0" ToolTip="添加正文">
+                        <TextBlock Text="点击开始写作，或把右侧的原图与摘录拖到这里。" FontSize="16" Foreground="{DynamicResource ReaderSubtle}" TextWrapping="Wrap"/>
+                    </Button>
+                    <ListBox Grid.Row="1" x:Name="Preview" Background="Transparent" BorderThickness="0" Visibility="Collapsed" Padding="25,20"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" HorizontalContentAlignment="Stretch" ItemContainerStyle="{StaticResource ListRow}">
+                        <ListBox.ItemTemplate><DataTemplate><local:NotebookPreview Part="{Binding}" Margin="10,5"/></DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+                <Border x:Name="SourcePane" Grid.Column="2" Background="{DynamicResource ReaderPanel}" Padding="16,18,13,14" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource ReaderLine}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="1,0,0,12">
+                            <Button DockPanel.Dock="Right" Click="Reload_Click" Style="{StaticResource Small}" Content="刷新"/>
+                            <TextBlock Text="文献素材" Style="{StaticResource PaperHeading}" FontSize="17" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ComboBox x:Name="Papers" DockPanel.Dock="Top" SelectionChanged="SourceChanged" MinHeight="35" DisplayMemberPath="Title" AutomationProperties.Name="选择论文" />
+                        <Grid DockPanel.Dock="Top" Margin="0,10">
+                            <TextBox x:Name="Search" Style="{StaticResource Field}" TextChanged="SearchChanged" MaxLength="150" Padding="29,6,8,6" AutomationProperties.Name="检索素材"/>
+                            <Path Style="{StaticResource Glyph}" Stroke="{DynamicResource ReaderSubtle}" HorizontalAlignment="Left" Width="13" Height="13" Margin="10,0" Data="{StaticResource ISearch}"/>
+                            <TextBlock x:Name="SearchHint" Text="检索图注或原文" Style="{StaticResource Quiet}" IsHitTestVisible="False" Margin="30,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                        <UniformGrid DockPanel.Dock="Top" Columns="2" Margin="0,0,0,8">
+                            <RadioButton x:Name="SavedMaterial" Style="{StaticResource Segment}" Click="Filter_Click" Content="图文笔记" IsChecked="True"/>
+                            <RadioButton x:Name="AllText" Style="{StaticResource Segment}" Click="Filter_Click" Content="全文段落"/>
+                        </UniformGrid>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,9,0,0">
+                            <CheckBox x:Name="WithEvidence" Content="带上正文引用和数值出处" IsChecked="True" Margin="1,0,0,9"/>
+                            <Button x:Name="Combine" Click="Combine_Click" Style="{StaticResource Soft}" Content="合并为一个图组" Visibility="Collapsed" Margin="0,0,0,8"/>
+                            <Button x:Name="Collect" Click="Collect_Click" Style="{StaticResource Action}" Content="插入所选素材" Height="35"/>
+                        </StackPanel>
+                        <Grid>
+                            <ListBox x:Name="Material" PreviewMouseLeftButtonDown="DragClipStart" PreviewMouseMove="DragClipMove" Background="Transparent" BorderThickness="0" SelectionMode="Multiple" ItemContainerStyle="{StaticResource ListRow}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" SelectionChanged="MaterialSelected" AutomationProperties.Name="选择多个素材">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Box" Background="Transparent" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1" Padding="7,12,8,11" Margin="0,0,4,0">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <Path x:Name="Picked" DockPanel.Dock="Right" Data="{StaticResource ICheckCircle}" Width="15" Height="15" Stroke="{DynamicResource ReaderAccent}" Style="{StaticResource Glyph}" Visibility="Hidden"/>
+                                                    <TextBlock Text="{Binding Locator}" Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderAccent}"/>
+                                                </DockPanel>
+                                                <Border x:Name="PreviewImage" Background="White" Padding="4" Margin="0,6,0,0">
+                                                    <Image Source="{Binding Image,Converter={StaticResource Thumbnail}}" MaxHeight="82" Stretch="Uniform"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" LineHeight="21" MaxHeight="63" ToolTip="{Binding Quote}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Image}" Value="{x:Null}"><Setter TargetName="PreviewImage" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ReaderJade}"/>
+                                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource ReaderActive}"/>
+                                                <Setter TargetName="Picked" Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="NoClips" Style="{StaticResource Quiet}" Margin="7,16" IsHitTestVisible="False" Text="暂无摘录，切换到全文段落试试。"/>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+            <Grid Grid.Row="1" x:Name="Picker" Visibility="Collapsed" Panel.ZIndex="8" Background="{DynamicResource ReaderShade}" MouseDown="Picker_MouseDown">
+                <Border Margin="24,21" VerticalAlignment="Top" MaxWidth="606" Background="{DynamicResource ReaderPaper}"
+                        BorderBrush="{DynamicResource FolioRule}" BorderThickness="1" CornerRadius="4" Padding="18,12,18,13">
+                    <DockPanel LastChildFill="True" KeyboardNavigation.TabNavigation="Cycle">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Small}" Content="关闭  Esc" Click="ClosePicker_Click"/>
+                            <TextBlock x:Name="PickerTitle" Style="{StaticResource PaperHeading}" FontSize="19" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
+                            <Button x:Name="PickInsert" DockPanel.Dock="Right" Style="{StaticResource Action}" Content="插入" MinHeight="35" Margin="9,0,0,0" Click="Pick_Click"/>
+                            <Grid>
+                                <TextBox x:Name="PickerQuery" Style="{StaticResource Field}" MaxLength="200" VerticalContentAlignment="Center" MinHeight="36" AutomationProperties.Name="查询笔记和文献材料" TextChanged="PickerQuery_Changed"/>
+                                <TextBlock x:Name="PickerHint" IsHitTestVisible="False" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="12,0" Text="按论文名、图注、原文或关键词查找"/>
+                            </Grid>
+                        </DockPanel>
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Button Content="插图" Style="{StaticResource Small}" Click="PickerFilter_Click"/>
+                            <Button Content="表格" Style="{StaticResource Small}" Click="PickerFilter_Click"/>
+                            <Button Content="公式" Style="{StaticResource Small}" Click="PickerFilter_Click"/>
+                            <Button Content="字符" Style="{StaticResource Small}" Click="PickerFilter_Click"/>
+                            <Button Content="摘录" Style="{StaticResource Small}" Click="PickerFilter_Click"/>
+                            <Button Content="批注" Style="{StaticResource Small}" Click="PickerFilter_Click"/>
+                            <CheckBox x:Name="IncludeCopies" Margin="17,0,0,0" VerticalAlignment="Center" Content="包含副本" FontSize="12" Click="Copies_Click" ToolTip="同时查找恢复副本和并行副本"/>
+                        </WrapPanel>
+                        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,1,0,0" Padding="0,9,0,0">
+                            <TextBlock x:Name="PickerCount" Style="{StaticResource Quiet}" TextWrapping="Wrap"/>
+                        </Border>
+                        <ListBox x:Name="PickList" MinHeight="68" MaxHeight="388" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource MarginRow}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" MouseDoubleClick="Pick_DoubleClick" AutomationProperties.Name="匹配条目">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="9,8">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Badge}" Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderAccent}" Margin="8,0,2,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Left}" MinWidth="52" FontSize="12" Margin="0,1,8,0" Style="{StaticResource TypeIndex}"/>
+                                        <Border x:Name="Thumb" Width="79" Height="47" Margin="0,0,13,0" Background="White" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="1" Padding="3">
+                                            <Image Source="{Binding Item.Image,Converter={StaticResource Thumbnail}}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding Summary}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Note}" Style="{StaticResource Quiet}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DataTemplate.Triggers><DataTrigger Binding="{Binding Item.Image}" Value="{x:Null}"><Setter TargetName="Thumb" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+            </Grid>
+            <Border Grid.Row="2" Background="{DynamicResource ReaderPaper}" Padding="21,6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ReaderLine}">
+                <DockPanel>
+                    <TextBlock x:Name="State" Style="{StaticResource Quiet}" DockPanel.Dock="Right" Foreground="{DynamicResource ReaderAccent}" Margin="10,0,0,0" />
+                    <TextBlock x:Name="Message" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="Ctrl+Enter 插入下一段　　F11 专注书写"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

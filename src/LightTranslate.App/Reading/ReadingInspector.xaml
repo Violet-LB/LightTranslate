@@ -1,0 +1,179 @@
+<UserControl x:Class="LightTranslate.App.ReadingInspector"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:LightTranslate.App"
+             Foreground="{DynamicResource ReaderInk}">
+    <UserControl.Resources>
+        <ResourceDictionary Source="ReaderStyles.xaml" />
+    </UserControl.Resources>
+    <Border Background="{DynamicResource ReaderPanel}" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource ReaderLine}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border Margin="14,5,14,7" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1">
+            <UniformGrid x:Name="TabStrip" Rows="1" Columns="4" Height="40">
+                <RadioButton x:Name="ReviewTab" Content="核对" Style="{StaticResource Segment}" Checked="Tab_Checked" IsChecked="True" />
+                <RadioButton x:Name="NotesTab" Content="笔记" Style="{StaticResource Segment}" Checked="Tab_Checked" />
+                <RadioButton x:Name="TermsTab" Content="术语" Style="{StaticResource Segment}" Checked="Tab_Checked" />
+                <RadioButton x:Name="QuestionTab" Content="提问" Style="{StaticResource Segment}" Checked="Tab_Checked" />
+            </UniformGrid>
+            </Border>
+            <ScrollViewer x:Name="InspectorScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="20,10,20,20">
+                    <DockPanel Margin="0,0,0,9">
+                        <TextBlock x:Name="Location" Style="{StaticResource Quiet}" />
+                        <TextBlock x:Name="LocalLabel" Text="本机核对" HorizontalAlignment="Right" Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderTeal}" />
+                    </DockPanel>
+
+                    <StackPanel x:Name="ReviewPane">
+                        
+                        <Border Padding="0,4,0,7" Margin="0,1,0,7">
+                            <StackPanel>
+                                <TextBlock x:Name="ReviewTitle" Style="{StaticResource PaperHeading}" FontSize="18" TextWrapping="Wrap" />
+                                <TextBlock x:Name="ReviewSummary" Style="{StaticResource Quiet}" Margin="0,7,0,0" />
+                                <TextBlock x:Name="ValueLabel" Style="{StaticResource Quiet}" Margin="0,12,0,4" Text="数值与引文" ToolTip="点选下方数值在全文中查找" />
+                                <WrapPanel x:Name="Numbers" />
+                                <TextBlock x:Name="Differences" Margin="0,8,0,0" FontSize="13" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource WarningBrush}" LineHeight="22" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="Failure" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,9" Foreground="{DynamicResource DangerBrush}" />
+                        <UniformGrid x:Name="ReviewButtons" Columns="2" Rows="1" Margin="0,4,0,4">
+                            <Button x:Name="Translate" Style="{StaticResource Soft}" Content="翻译本段" Click="Request_Click" Tag="Translate" Margin="0,0,4,0" />
+                            <Button x:Name="Edit" Style="{StaticResource Outline}" Content="修订译文" Click="Edit_Click" Margin="4,0,0,0" />
+                        </UniformGrid>
+                        <StackPanel x:Name="Revision" Margin="0,10,0,4" Visibility="Collapsed">
+                            <TextBlock x:Name="EditorialNote" Style="{StaticResource Quiet}" Margin="0,0,0,6" Visibility="Collapsed" />
+                            <TextBlock Text="手动修订" Style="{StaticResource Section}" />
+                            <TextBox x:Name="Draft" Style="{StaticResource Multiline}" MinHeight="134" MaxHeight="300" MaxLength="50000" Margin="0,10"
+                                     TextChanged="Draft_Changed" AutomationProperties.Name="修订译文" />
+                            <UniformGrid Columns="2" Rows="1">
+                                <Button Tag="Apply" Click="Request_Click" Content="应用修订" x:Name="ApplyRevision" Style="{StaticResource Action}" Margin="0,0,4,0" />
+                                <Button Click="Discard_Click" Content="取消修订" Style="{StaticResource Outline}" Margin="4,0,0,0" />
+                            </UniformGrid>
+                        </StackPanel>
+                        <Button x:Name="Proofread" Style="{StaticResource Tool}" Content="精校本段" HorizontalContentAlignment="Left" HorizontalAlignment="Left" Tag="Proofread" Click="Request_Click"
+                                Margin="0,4,0,0" ToolTip="把当前原文、译文和命中术语发送给模型，额外请求一次。结果作为草稿，须手动确认。" />
+                        <Button x:Name="UndoEdit" Style="{StaticResource Tool}" Content="还原上版译文" Tag="Undo" Click="Request_Click" />
+                        <StackPanel x:Name="RelatedPane" Visibility="Collapsed">
+                            <Border Style="{StaticResource Rule}" Margin="0,13" />
+                            <TextBlock Style="{StaticResource Section}" Text="文内引用" />
+                            <StackPanel x:Name="Related" Margin="0,9,0,0" />
+                        </StackPanel>
+                        <Border Style="{StaticResource Rule}" />
+                        <DockPanel Margin="0,0,0,9">
+                            <Button DockPanel.Dock="Right" Tag="Terms" Click="Request_Click" Content="管理" Style="{StaticResource Small}" />
+                            <TextBlock Text="本文用词" Style="{StaticResource Section}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <StackPanel x:Name="MatchedTerms" />
+                        <TextBlock x:Name="NoMatchedTerms" Style="{StaticResource Quiet}" Text="选中原文中的词语，在“术语”里指定译名。" />
+                        <Border Style="{StaticResource Rule}" />
+                        <TextBlock Style="{StaticResource Section}" Text="摘录" Margin="0,0,0,8" />
+                        <Button x:Name="AddNoteButton" Tag="Note" Style="{StaticResource Soft}" Click="Request_Click" Margin="0,0,0,7" Height="37">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Glyph}" Data="{StaticResource INote}" Width="14" Height="14" Margin="0,0,9,0" Stroke="{DynamicResource ReaderAccent}" />
+                                <TextBlock x:Name="AddNoteLabel" Text="摘录并写笔记" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource Tool}" Tag="Pin" HorizontalAlignment="Left" Content="固定本段对读" Click="Request_Click" Margin="0,0,0,6" />
+                        <UniformGrid Columns="2" Rows="1">
+                            <Button Tag="Original" Content="复制原文" Click="Request_Click" Style="{StaticResource Tool}" />
+                            <Button Tag="Copy" Content="复制双语摘录" Click="Request_Click" Style="{StaticResource Tool}"
+                                    ToolTip="复制 Markdown 摘录，包含来源文件名及已有的笔记、关联材料。"/>
+                        </UniformGrid>
+                    </StackPanel>
+
+                    <StackPanel x:Name="NotesPane" Visibility="Collapsed">
+                        <TextBlock Text="段落笔记" Style="{StaticResource PaperHeading}" FontSize="18" />
+                        <Border BorderThickness="2,0,0,0" BorderBrush="{DynamicResource ReaderSun}" Margin="0,14,0,16" Padding="11,0,0,0">
+                            <TextBlock x:Name="NotePreview" Style="{StaticResource Quiet}" FontSize="13" />
+                        </Border>
+                        <TextBlock Text="分类" Style="{StaticResource Quiet}" Margin="0,0,0,7" />
+                        <ComboBox x:Name="Category" MinHeight="36" SelectionChanged="Category_Changed" AutomationProperties.Name="摘录分类" />
+                        <TextBlock Text="我的笔记" Style="{StaticResource Quiet}" Margin="0,16,0,7" />
+                        <TextBox x:Name="Comment" Style="{StaticResource Multiline}" TextBlock.LineHeight="24" FontSize="14.5" MinHeight="170" MaxHeight="260" MaxLength="20000"
+                                 TextChanged="Comment_Changed" AutomationProperties.Name="我的笔记" />
+                        <TextBlock x:Name="NoteState" Style="{StaticResource Quiet}" Margin="0,7,0,12" />
+                        <Button x:Name="ShowEvidence" Tag="ShowEvidence" Style="{StaticResource Soft}" Click="Request_Click"
+                                Content="查看对照证据" Margin="0,0,0,7" Visibility="Collapsed" />
+                        <Button x:Name="ShowPeer" Tag="ShowPeer" Style="{StaticResource Soft}" Click="Request_Click"
+                                Content="查看另一篇的证据" Margin="0,0,0,7" Visibility="Collapsed" />
+                        <Button x:Name="MarkNote" Style="{StaticResource Soft}" Content="摘录本段" Click="Mark_Click" />
+                        <Button x:Name="RemoveNote" Style="{StaticResource Tool}" Content="移出摘录" Click="Remove_Click" />
+                        <TextBlock x:Name="NoteAnswer" TextWrapping="Wrap" LineHeight="22" FontSize="13" Margin="0,14,0,0" />
+                        <Border Style="{StaticResource Rule}" />
+                        <StackPanel x:Name="ResearchTools" Visibility="Collapsed">
+                            <Button Tag="Research" Click="Request_Click" Style="{StaticResource Action}" Content="加入研究笔记" Margin="0,0,0,7" />
+                            <Button Tag="Matrix" Click="Request_Click" Content="填入文献对比表" Style="{StaticResource Soft}" Margin="0,0,0,7"/>
+                        </StackPanel>
+                        <Button Tag="SeeNotes" Click="Request_Click" Content="查看全部摘录" Style="{StaticResource Outline}" />
+                        <Button Tag="ExportNotes" Click="Request_Click" Content="导出 Word / PDF / MD 笔记" Style="{StaticResource Tool}" Margin="0,5,0,0" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="TermsPane" Visibility="Collapsed">
+                        <TextBlock Text="本文术语" Style="{StaticResource PaperHeading}" FontSize="18" />
+                        <TextBlock Text="查用法只读取本文。指定译名后，保留已有译文。" Style="{StaticResource Quiet}" Margin="0,7,0,12" />
+                        <DockPanel Margin="0,0,0,4">
+                            <Button x:Name="ClearTerm" Content="清空输入" Style="{StaticResource Small}" DockPanel.Dock="Right" MinHeight="22" Padding="4,1" FontSize="11.5" Visibility="Collapsed"/>
+                            <TextBlock Text="原文术语" Style="{StaticResource Quiet}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBox x:Name="SourceTerm" Style="{StaticResource Field}" MaxLength="96" AutomationProperties.Name="原文术语" />
+                        <TextBlock Text="指定译名" Style="{StaticResource Quiet}" Margin="0,10,0,5" />
+                        <TextBox x:Name="TargetTerm" Style="{StaticResource Field}" MaxLength="96" AutomationProperties.Name="指定译名" KeyDown="Target_KeyDown" />
+                        <DockPanel Margin="0,9,0,0">
+                            <Button x:Name="UnlockTerm" Content="取消指定" DockPanel.Dock="Right" Style="{StaticResource Small}" Visibility="Collapsed" ToolTip="从本文术语中移除该词对。已有译文不会被改写。"/>
+                            <Button x:Name="SaveTerm" Content="指定译名" Click="Request_Click" Tag="SaveTerm" Style="{StaticResource Action}" />
+                        </DockPanel>
+                        <StackPanel x:Name="Usages" Visibility="Collapsed" Margin="0,14,0,5">
+                            <DockPanel>
+                                <Button x:Name="OnlyMismatches" DockPanel.Dock="Right" Style="{StaticResource Small}" FontSize="12" Padding="5,2" Content="只看差异"/>
+                                <TextBlock Text="本文用法" Style="{StaticResource Section}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock x:Name="UsageCount" Margin="0,3,0,5" Style="{StaticResource Quiet}" TextWrapping="Wrap"/>
+                            <StackPanel x:Name="Examples"/>
+                            <DockPanel x:Name="UsagePages" Margin="0,5,0,0">
+                                <Button x:Name="MoreUsage" DockPanel.Dock="Right" Style="{StaticResource Small}" Content="下一组"/>
+                                <Button x:Name="PrevUsage" DockPanel.Dock="Left" Style="{StaticResource Small}" Content="上一组"/>
+                                <TextBlock x:Name="UsagePage" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource TypeIndex}"/>
+                            </DockPanel>
+                        </StackPanel>
+                        <Button x:Name="ShareTerms" Content="用于本次划词与中译英" Tag="ShareTerms" Style="{StaticResource Outline}"
+                                Margin="0,8,0,0" Click="Request_Click" ToolTip="用本文术语替换本次会话的词表。只随新请求发送命中的词对，退出轻译清空。" />
+                        <Border Style="{StaticResource Rule}" />
+                        <TextBlock x:Name="TermCount" Style="{StaticResource Section}" Margin="0,0,0,8" />
+                        <StackPanel x:Name="Terms" />
+                        <TextBlock Style="{StaticResource Quiet}" Margin="0,12,0,0" Text="点击词条可定位原文。术语随本篇研读文件一起保存。" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="QuestionPane" Visibility="Collapsed">
+                        <TextBlock Text="问这一段" Style="{StaticResource PaperHeading}" FontSize="18" />
+                        <TextBlock x:Name="Scope" Style="{StaticResource Quiet}" Margin="0,8,0,15" />
+                        <WrapPanel>
+                            <Button Tag="请用通俗中文解释这段的主要意思和必要的术语。" Content="通俗解释" Margin="0,0,6,5" Style="{StaticResource Small}" Background="{DynamicResource ReaderActive}" Click="Prompt_Click" />
+                            <Button Tag="逐步拆解文中的方法，分别说明输入、处理过程与输出。没有交代的环节请明确指出。" Content="拆解方法" Margin="0,0,6,5" Style="{StaticResource Small}" Background="{DynamicResource ReaderActive}" Click="Prompt_Click" />
+                            <Button Tag="哪些结论有直接证据支持？说明比较对象、数值和不能推出的结论。" Content="证据边界" Margin="0,0,0,5" Style="{StaticResource Small}" Background="{DynamicResource ReaderActive}" Click="Prompt_Click" />
+                        </WrapPanel>
+                        <TextBox x:Name="Question" Style="{StaticResource Multiline}" MinHeight="88" MaxHeight="165" Margin="0,8,0,10"
+                                 MaxLength="600" TextChanged="Question_Changed" AutomationProperties.Name="针对本段的问题" />
+                        <Button x:Name="Ask" Tag="Ask" Content="发送问题" Style="{StaticResource Action}" Click="Request_Click" />
+                        <TextBlock x:Name="AskStatus" Style="{StaticResource Quiet}" Margin="0,9,0,0" />
+                        <StackPanel x:Name="AnswerPane" Visibility="Collapsed">
+                            <Border Style="{StaticResource Rule}" />
+                            <TextBlock Text="AI 解读 · 请核实" Style="{StaticResource Section}" Margin="0,0,0,10" />
+                            <TextBlock x:Name="AskedQuestion" Style="{StaticResource Quiet}" Margin="0,0,0,7" />
+                            <local:MathTextView x:Name="Answer" Role="Translation" ReadingScale="0.9" />
+                            <TextBlock x:Name="EvidenceLabel" Style="{StaticResource Quiet}" Margin="0,11,0,7" />
+                            <Button x:Name="Evidence" Tag="Quote" Click="Request_Click" Style="{StaticResource Outline}" HorizontalContentAlignment="Stretch">
+                                <TextBlock x:Name="EvidenceText" TextWrapping="Wrap" LineHeight="21" />
+                            </Button>
+                            <Button x:Name="SaveAnswer" Style="{StaticResource Soft}" Click="Request_Click" Margin="0,11,0,0"
+                                    Tag="SaveAnswer" Content="附到本段笔记" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

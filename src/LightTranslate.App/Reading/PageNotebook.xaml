@@ -1,0 +1,174 @@
+<UserControl x:Class="LightTranslate.App.PageNotebook" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:LightTranslate.App"
+             Foreground="{DynamicResource ReaderInk}" Background="{DynamicResource ReaderPaper}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ReaderStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <local:NoteThumbnail x:Key="Thumbnail" />
+            <local:ActiveAnnotation x:Key="IsActiveNote"/>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1" Padding="15,8">
+            <DockPanel>
+                <Button x:Name="Done" DockPanel.Dock="Right" Style="{StaticResource ToolIcon}" ToolTip="返回正文  Esc" AutomationProperties.Name="返回正文" Click="Done_Click">
+                    <Path Style="{StaticResource Glyph}" Data="{StaticResource IClose}" Width="13" Height="13"/>
+                </Button>
+                <Button x:Name="Feishu" DockPanel.Dock="Right" Click="Feishu_Click" Style="{StaticResource Action}" Padding="12,5" Margin="4,0,6,0"
+                        ToolTip="筛选时先确认范围，未筛选时导出整篇笔记  Ctrl+Shift+E">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Glyph}" Data="{StaticResource IExport}" Width="14" Height="14" Margin="0,0,7,0"/>
+                        <TextBlock Text="导出飞书版" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Export" DockPanel.Dock="Right" Style="{StaticResource Tool}" Padding="8,4" Click="Export_Click"
+                        ToolTip="预览、选择范围与格式，支持飞书版、Word、PDF 和 Markdown" Content="格式与预览"/>
+                <Button x:Name="ToggleIndex" DockPanel.Dock="Right" Style="{StaticResource Soft}" Padding="9,4"
+                        Click="Index_Click" ToolTip="打开笔记索引  Ctrl+F" Margin="0,0,4,0" Content="索引" />
+                <TextBlock x:Name="Heading" Text="原页笔记" Style="{StaticResource PaperHeading}" FontSize="16" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0,6,0" />
+            </DockPanel>
+        </Border>
+        <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Grid.Row="1">
+            <StackPanel Margin="24,16" MaxWidth="730">
+                <Border x:Name="Instructions" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1" Padding="0,12,0,22" Margin="0,3,0,22">
+                    <StackPanel>
+                        <TextBlock Text="在左侧原文上选取" Style="{StaticResource PaperHeading}" FontSize="20" Margin="0,0,0,12" />
+                        <DockPanel Margin="0,7">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource IPageEdit}" Stroke="{DynamicResource ReaderAccent}" Width="15" Height="15" Margin="0,0,10,0"/>
+                            <TextBlock Text="点注" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <TextBlock Text="选中整张图、表格、公式或段落" Style="{StaticResource Quiet}" FontSize="13"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,7">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource ILetter}" Stroke="{DynamicResource ReaderAccent}" Width="15" Height="15" Margin="0,0,10,0"/>
+                            <TextBlock Text="单字" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <TextBlock Text="放大并点选字母或公式符号" Style="{StaticResource Quiet}" FontSize="13"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,7">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource IFocus}" Stroke="{DynamicResource ReaderAccent}" Width="15" Height="15" Margin="0,0,10,0"/>
+                            <TextBlock Text="框选" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <TextBlock Text="拖出要保存的图片区域" Style="{StaticResource Quiet}" FontSize="13"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+                <StackPanel x:Name="Editor" Visibility="Collapsed">
+                    <DockPanel Margin="0,0,0,10">
+                        <Button x:Name="Remove" DockPanel.Dock="Right" Style="{StaticResource Small}" Foreground="{DynamicResource DangerBrush}"
+                                Content="移除" Click="Remove_Click" />
+                        <Button x:Name="Recrop" DockPanel.Dock="Right" Style="{StaticResource Small}" Click="Recrop_Click" Margin="4,0,5,0"
+                                ToolTip="在同一页重画边界，保留标题和笔记" Content="重裁原图"/>
+                        <Button x:Name="UndoCrop" DockPanel.Dock="Right" Style="{StaticResource Small}" Click="UndoCrop_Click" Content="撤销重裁" Visibility="Collapsed"/>
+                        <TextBlock x:Name="Location" Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderSubtle}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <DockPanel Margin="0,1,0,15">
+                        <ComboBox x:Name="Kind" Width="91" MinHeight="32" VerticalAlignment="Top" Margin="12,0,0,0" DockPanel.Dock="Right" SelectionChanged="Kind_Changed" AutomationProperties.Name="批注类型" />
+                        <TextBox x:Name="Label" Style="{StaticResource Field}" MaxLength="140" Background="Transparent" BorderThickness="0,0,0,1" Padding="0,3,0,7" TextWrapping="Wrap"
+                                 FontFamily="{StaticResource BookFace}" FontWeight="SemiBold" FontSize="20" Foreground="{DynamicResource ReaderTitle}"
+                                 AutomationProperties.Name="笔记标题" TextChanged="Text_Changed" />
+                    </DockPanel>
+                    <Border x:Name="CropHint" Background="{DynamicResource ReaderSunSoft}" Padding="12,8" Margin="0,0,0,9" CornerRadius="4" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderSun}" Text="在左侧原页拖出新的范围。仅替换图片，文字保持不变。按 Esc 取消。"/>
+                    </Border>
+                    <Border Background="White" CornerRadius="0" BorderThickness="0" BorderBrush="{DynamicResource ReaderLine}"
+                            Padding="7,9" MinHeight="62">
+                        <Image x:Name="Crop" Stretch="Uniform" MaxHeight="176" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+                    <TextBlock x:Name="Quote" Style="{StaticResource Quiet}" FontFamily="{StaticResource BookText}" FontSize="14" Margin="0,11,0,0" MaxHeight="62" TextTrimming="CharacterEllipsis" />
+                    <StackPanel x:Name="EvidenceHost" Visibility="Collapsed">
+                        <TextBlock x:Name="CaptionTranslation" TextWrapping="Wrap" LineHeight="22" Foreground="{DynamicResource ReaderProse}" Margin="0,6,0,2"/>
+                        <Expander x:Name="EvidenceExpander" Foreground="{DynamicResource ReaderAccent}" Margin="0,10,0,0">
+                            <StackPanel x:Name="Citations" Margin="0,7,0,0"/>
+                        </Expander>
+                    </StackPanel>
+                    <DockPanel Margin="0,17,0,4">
+                        <TextBlock Text="我的笔记" Style="{StaticResource Quiet}" FontSize="13" VerticalAlignment="Center" />
+                        <TextBlock x:Name="NoteLength" Style="{StaticResource Quiet}" HorizontalAlignment="Right" />
+                    </DockPanel>
+                    <Grid Margin="0,0,0,7">
+                        <TextBox x:Name="Comment" MinHeight="91" MaxHeight="320" MaxLength="24000"
+                                 Style="{StaticResource Manuscript}" FontSize="15.5" TextBlock.LineHeight="27" Padding="1,7" BorderThickness="0,0,0,1"
+                                 TextChanged="Text_Changed" AutomationProperties.Name="原页笔记内容" />
+                        <TextBlock x:Name="Placeholder" IsHitTestVisible="False" Text="写下理解、变量含义或需要验证的问题。支持 $...$ 公式。"
+                                   Style="{StaticResource Quiet}" Margin="2,9" FontSize="14" />
+                    </Grid>
+                    <local:MathTextView x:Name="FormulaPreview" Role="Translation" ReadingScale="0.95" Visibility="Collapsed" />
+                    <DockPanel LastChildFill="False">
+                        <Button x:Name="CaptureToPad" Visibility="Collapsed" Click="Capture_Click" Style="{StaticResource Soft}" DockPanel.Dock="Right" Margin="8,0,0,0" Content="加入研究笔记" ToolTip="与其他论文材料汇编  Ctrl+J"/>
+                        <Button x:Name="ToMatrix" Visibility="Collapsed" Click="Matrix_Click" Style="{StaticResource Tool}" DockPanel.Dock="Right" Content="文献对比" ToolTip="用当前图表笔记填写跨论文比较表"/>
+                    </DockPanel>
+                    <Border Style="{StaticResource Rule}" />
+                </StackPanel>
+                <DockPanel x:Name="IndexBar" Margin="0,0,0,8">
+                    <Button x:Name="Undo" Click="Undo_Click" Style="{StaticResource Small}" Visibility="Collapsed"
+                            Content="撤销移除" DockPanel.Dock="Right" />
+                    <TextBlock x:Name="ListHeading" Style="{StaticResource PaperHeading}" FontSize="16" Text="全部原页笔记" VerticalAlignment="Center" />
+                    <Grid x:Name="FindNote" Margin="12,0,0,0" MaxWidth="278" HorizontalAlignment="Right" MinWidth="168">
+                        <TextBox x:Name="NoteFilter" Style="{StaticResource Field}" MinHeight="32" Padding="29,5,29,5"
+                                 TextChanged="Filter_Changed" MaxLength="120" AutomationProperties.Name="搜索原页笔记" />
+                        <StackPanel Orientation="Horizontal" Margin="10,0,0,0" IsHitTestVisible="False">
+                            <Path Style="{StaticResource Glyph}" Stroke="{DynamicResource ReaderSubtle}" Width="13" Height="13" Data="{StaticResource ISearch}"/>
+                            <TextBlock x:Name="FilterHint" Text="页码、类型、内容" VerticalAlignment="Center" Style="{StaticResource Quiet}" Margin="8,0,0,0"/>
+                        </StackPanel>
+                        <Button x:Name="ResetFilter" Style="{StaticResource ToolIcon}" MinHeight="22" Width="24" Visibility="Collapsed"
+                                HorizontalAlignment="Right" Margin="0,0,5,0" Click="Reset_Click" ToolTip="清除筛选" AutomationProperties.Name="清除筛选">
+                            <Path Style="{StaticResource Glyph}" Width="10" Height="10" Data="{StaticResource IClose}"/>
+                        </Button>
+                    </Grid>
+                </DockPanel>
+                <WrapPanel x:Name="FilterBar" Margin="0,5,0,13" Visibility="Collapsed">
+                    <RadioButton Style="{StaticResource Segment}" Content="全部" IsChecked="True" Tag="All" Click="KindFilter_Click"/>
+                    <RadioButton Style="{StaticResource Segment}" x:Name="OnlyFigure" Content="插图" Tag="Figure" Click="KindFilter_Click"/>
+                    <RadioButton Style="{StaticResource Segment}" x:Name="OnlyTable" Content="表格" Tag="Table" Click="KindFilter_Click"/>
+                    <RadioButton Style="{StaticResource Segment}" x:Name="OnlyEquation" Content="公式" Tag="Equation" Click="KindFilter_Click"/>
+                    <RadioButton Style="{StaticResource Segment}" Content="字符" Tag="Character" Click="KindFilter_Click"/>
+                    <RadioButton Style="{StaticResource Segment}" Content="段落" Tag="Passage" Click="KindFilter_Click"/>
+                    <RadioButton Style="{StaticResource Segment}" Content="框选" Tag="Area" Click="KindFilter_Click"/>
+                </WrapPanel>
+                <Button x:Name="ExportFiltered" Style="{StaticResource Outline}" Visibility="Collapsed" Click="ExportFiltered_Click"
+                        Margin="0,0,0,12" HorizontalAlignment="Stretch" Content="只导出筛选结果"/>
+                <TextBlock x:Name="Empty" Style="{StaticResource Quiet}" Margin="0,6" Text="新笔记会按页码排列。点击编号可返回原页。" />
+                <ItemsControl x:Name="Entries">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ReaderLine}">
+                            <Grid>
+                            <Border Width="2" Background="{DynamicResource ReaderSun}" HorizontalAlignment="Left" Margin="0,9">
+                                <Border.Visibility>
+                                    <MultiBinding Converter="{StaticResource IsActiveNote}">
+                                        <Binding Path="Id"/>
+                                        <Binding Path="Tag" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                                    </MultiBinding>
+                                </Border.Visibility>
+                            </Border>
+                            <Button Style="{StaticResource Bare}" Padding="8,12"
+                                    HorizontalContentAlignment="Stretch" Click="Entry_Click">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Margin="9,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource Quiet}" Text="{Binding Locator}" HorizontalAlignment="Right" />
+                                        <TextBlock Style="{StaticResource Quiet}" Text="{Binding KindName}" HorizontalAlignment="Right" Foreground="{DynamicResource ReaderAccent}" />
+                                    </StackPanel>
+                                    <Border Width="85" Height="54" Background="White" Padding="4" CornerRadius="2" Margin="0,0,14,0"
+                                            BorderThickness="1" BorderBrush="{DynamicResource ReaderLine}">
+                                        <Image Source="{Binding Image,Converter={StaticResource Thumbnail}}" Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DisplayLabel}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Comment}" Style="{StaticResource Quiet}" MaxHeight="40" ToolTip="{Binding Comment}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                            </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

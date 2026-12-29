@@ -1,0 +1,54 @@
+<UserControl x:Class="LightTranslate.App.QuickActions"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
+             Foreground="{DynamicResource ReaderInk}" AllowDrop="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="ReaderStyles.xaml" />
+    </UserControl.Resources>
+    <Grid Background="{DynamicResource ReaderShade}" MouseLeftButtonDown="Mask_Pressed">
+        <Border Style="{StaticResource Surface}" Width="508" CornerRadius="4" VerticalAlignment="Center"
+                Padding="0" HorizontalAlignment="Center" x:Name="Box" Margin="30">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="21,11,13,10">
+                    <Button Style="{StaticResource ToolIcon}" Click="Close_Click" DockPanel.Dock="Right" AutomationProperties.Name="关闭查找" ToolTip="关闭  Esc">
+                        <Path Style="{StaticResource Glyph}" Data="{StaticResource IClose}" Width="12" Height="12"/>
+                    </Button>
+                    <Path Style="{StaticResource Glyph}" Stroke="{DynamicResource ReaderAccent}" Data="{StaticResource ISearch}" Width="17" Height="17" Margin="0,0,3,0"/>
+                    <Grid>
+                        <TextBox x:Name="Query" Padding="11,5" Style="{StaticResource Field}" BorderThickness="0"
+                                 MaxLength="80" FontSize="16" TextChanged="Filter_Changed" AutomationProperties.Name="查找功能"/>
+                        <TextBlock x:Name="Hint" Margin="11,0" IsHitTestVisible="False" VerticalAlignment="Center" Foreground="{DynamicResource ReaderSubtle}"
+                                   Text="查找功能或快捷键…" FontSize="15"/>
+                    </Grid>
+                </DockPanel>
+                <Border Grid.Row="1" BorderThickness="0,1" BorderBrush="{DynamicResource ReaderLine}" Padding="10,9">
+                    <Grid>
+                        <ListBox x:Name="Matches" Background="Transparent" BorderThickness="0" MaxHeight="330"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ItemContainerStyle="{StaticResource ListRow}" AutomationProperties.Name="匹配的功能"
+                                 ScrollViewer.CanContentScroll="False" PreviewMouseLeftButtonUp="Choose_Click">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="12,0" Height="42" Background="Transparent">
+                                        <TextBlock Text="{Binding Keys}" Style="{StaticResource KeyHint}" DockPanel.Dock="Right"/>
+                                        <Path Style="{StaticResource Glyph}" Data="{Binding Icon}" Width="16" Height="16" Stroke="{DynamicResource ReaderAccent}" Margin="1,0,14,0"/>
+                                        <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="14"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="Empty" Style="{StaticResource Quiet}" HorizontalAlignment="Center"
+                                   Text="没有匹配的功能，试试其他关键词" Margin="16,30" Visibility="Collapsed" />
+                    </Grid>
+                </Border>
+                <TextBlock Grid.Row="2" Style="{StaticResource Quiet}" Margin="21,11" Text="↑ ↓ 选择　　　 Enter 打开　　　 Esc 关闭" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
