@@ -145,8 +145,21 @@ public sealed class PdfTextLayer
         if (!Inside(Rows[hit.Row])) return null;
         var first=hit.Row;
         var last=hit.Row;
-        while (first>0 && Inside(Rows[first-1])) first--;
-        while (last+1<Rows.Count && Inside(Rows[last+1])) last++;
+        // 并排示例的取字行可能按“左一、右一、左二、右二”排列。
+        // 他栏的短行不会截断当前段落，选文仍只收集命中栏的文字。
+        var column = Rows[hit.Row].Column;
+        for (var i = hit.Row - 1; i >= 0; i--)
+        {
+            if (Rows[i].Column != column) continue;
+            if (!Inside(Rows[i])) break;
+            first = i;
+        }
+        for (var i = hit.Row + 1; i < Rows.Count; i++)
+        {
+            if (Rows[i].Column != column) continue;
+            if (!Inside(Rows[i])) break;
+            last = i;
+        }
         return Select(new(first,0),new(last,Rows[last].Glyphs.Length));
     }
 

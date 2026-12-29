@@ -198,6 +198,18 @@ internal static class SelectionChecks
                 var tip = bottom.Glyphs[^1].Bounds;
                 check(m.TextLayer.ParagraphAt(new(tip.CenterX, tip.CenterY), tableCaption.Rect) is { Lines.Length: 2 },
                     "从短尾行也能选整条通栏表注");
+                var cell = m.TextLayer.Rows.Where(l => l.Bounds.CenterY is > 520 and < 550 &&
+                    l.Bounds.Left > 145 && l.Bounds.Right < 280).ToArray();
+                check(cell.Length == 3, "表格三个换行各自保留独立单元格");
+                Drag(At(cell[0].Glyphs[0], .02), new(420 * ratio, cell[^1].Bounds.CenterY * ratio));
+                check(m.TextSelection is { Lines.Length: 3 } tablePart && tablePart.Bounds.Left > 145 &&
+                    tablePart.Bounds.Right < 280 && tablePart.Text == m.RegionText.Text,
+                    "跨行拖选只取本格内容");
+                w.MarginPage(38);
+                Wait(() => m.CurrentPage == 38 && m.Original.Source != null, "并排示例框");
+                var twoBoxes = m.TextLayer.Rows.Where(l => l.Bounds.CenterY is > 225 and < 270).ToArray();
+                check(twoBoxes.Length >= 8 && twoBoxes.All(l => l.Bounds.Right < 300 || l.Bounds.Left > 300),
+                    "左右并排图内案例不再合成一行");
                 return;
             }
             Load(Path.GetFullPath("tests/assets/paper-margins.pdf"));

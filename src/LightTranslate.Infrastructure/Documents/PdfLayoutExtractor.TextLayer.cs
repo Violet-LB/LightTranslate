@@ -77,12 +77,15 @@ public static partial class PdfLayoutExtractor
                 rows.Add(new(bounds,chars.ToArray(),group.ParagraphIndex,column));
             }
         }
-        if (columns.IsMultiColumn)
+        var blocks = layout.Blocks.Where(b => b.PageNumber == info.PageNumber).ToArray();
+        if (columns.IsMultiColumn || PdfSelectionLayout.SeparatePairedText(rows, info.Width))
         {
-            var captions = layout.Blocks.Where(b => b.PageNumber == info.PageNumber &&
+            var captions = blocks.Where(b =>
                 b.Kind is DocumentBlockKind.FigureCaption or DocumentBlockKind.TableCaption or DocumentBlockKind.TableNote);
             PdfSelectionLayout.KeepCaptionsTogether(rows, info.Width, captions.Select(b => b.Rect));
         }
+        var tables = blocks.Where(b => b.Kind == DocumentBlockKind.Table);
+        PdfSelectionLayout.SeparateTableCells(rows, tables.Select(b => b.Rect));
         return new PdfTextLayer(rows);
     }
 
