@@ -63,6 +63,28 @@ public sealed class MethodGuideTests
     }
 
     [Fact]
+    public void PersonalNotesCanStandAloneAndDoNotDuplicateOnRepeatedCollection()
+    {
+        var layout = Sample();
+        var doc = ReadingSnapshot.FromText("Sample paper", "Demonstration") with { Layout = layout };
+        var guide = MethodGuide.Build(layout, MethodGuide.Figures(layout)[0], []);
+        var book = new MethodNotebook("Demonstration", Guid.NewGuid());
+        var step = guide.Local.Steps[0];
+        Assert.False(book.Write(guide, step, "", null, [1, 2]));
+        Assert.Empty(book.Book.Items);
+        Assert.True(book.Write(guide, step, "我的话", new([2], [3]), [1, 2]));
+        Assert.Equal(2, book.Book.Items.Count);
+        var identity = book.Find(guide, step)!.Id;
+        Assert.True(book.Write(guide, step, "修正解释", new([2], [3]), [1, 2]));
+        Assert.Equal(identity, book.Find(guide, step)!.Id);
+        Assert.Equal(1, book.Collect(guide, guide.Local, [1, 2], doc));
+        Assert.Equal(0, book.Collect(guide, guide.Local, [1, 2], doc));
+        Assert.Equal("修正解释", book.Find(guide, step)!.Body);
+        Assert.Single(book.Book.Items, i => i.Image != null);
+        Assert.Single(book.Book.Items, i => i.Ink != null);
+    }
+
+    [Fact]
     public void PairsTwoColumnsIndependentlyAndDoesNotInventAnImage()
     {
         var layout = new DocumentLayout

@@ -30,6 +30,7 @@ public sealed partial record LibraryItem(Guid Id, string Title, string Type, str
 {
     public override string ToString() => Title;
     public bool IsNotebook { get; init; }
+    public string? MethodSource { get; init; }
     public string Topic { get; init; } = "";
     public bool Starred { get; init; }
     public bool Archived { get; init; }
@@ -49,6 +50,7 @@ public sealed partial record LibraryItem(Guid Id, string Title, string Type, str
 
 public sealed record StudyData(ReadingSnapshot? Paper, ResearchNotebook? Notebook)
 {
+    public string? MethodSource { get; init; }
     public IReadOnlyDictionary<string, string> Drafts { get; init; } = new Dictionary<string,string>();
     public Guid? ActiveImage { get; init; }
     public bool Annotating { get; init; }
@@ -209,6 +211,7 @@ public sealed partial class StudyLibrary(string root)
                 count, now, range)
             {
                 IsNotebook = pad is not null,
+                MethodSource = pad == null || conflict ? null : entry?.MethodSource ?? data.MethodSource,
                 Writing = pad != null ? data.Writing : null,
                 Topic = entry?.Topic ?? previous?.Topic ?? initialTopic,
                 TopicPinned = entry?.TopicPinned ?? previous?.TopicPinned ?? false,
