@@ -112,6 +112,41 @@ public sealed class StudyLibraryTests : IDisposable
     }
 
     [Fact]
+    public void SearchCombinesMetadataAndTermsFromSeveralPlacesButNeverSeveralDocuments()
+    {
+        var picture = new PageAnnotation(Guid.NewGuid(), 1, new(0, 0, 40, 20), AnnotationKind.Figure,
+            "图一", "Calibration", "核查图注", [1]) { IsMargin = true };
+        var doc = ReadingSnapshot.FromText("Alpha values.\n\nOnly the validation split.", "Testing Orion") with
+        {
+            Annotations = [picture]
+        };
+        var entry = _library.Save(new(doc, null), null, true, initialTopic: "文献试读");
+        _library.Save(Document("Unrelated Mango"), null, true);
+        var all = _library.Catalog();
+        var hit = Assert.Single(_library.Search(all, "orion　文献试读 核查图注", default));
+        Assert.Equal(picture.Id, hit.Image);
+        Assert.Contains("核查图注", hit.Snippet);
+        var combined = Assert.Single(_library.Search(all, "alpha validation 核查图注", default));
+        Assert.Equal(entry.Id, combined.Item.Id);
+        Assert.Equal(picture.Id, combined.Image);
+        var block = Assert.Single(_library.Search(all, "Orion validation", default));
+        Assert.Equal(doc.Layout.Blocks.Last().Id, block.Block);
+        Assert.Empty(_library.Search(all, "核查图注 Mango", default));
+    }
+
+    [Fact]
+    public void NotebookNameAndVariousNotesCanNarrowTheResultTogether()
+    {
+        var first = new NoteItem { Title = "Comparison", Body = "Confidence" };
+        var second = new NoteItem { Title = "Discussion", Body = "论文复核" };
+        var pad = new ResearchNotebook("Lab Notebook", [first, second]);
+        var entry = _library.Save(new(null, pad), null, true);
+        var found = Assert.Single(_library.Search([entry], "lab　discussion 论文复核", default));
+        Assert.Equal(second.Id, found.Element);
+        Assert.NotEmpty(_library.Search([entry], "confidence 论文复核", default));
+    }
+
+    [Fact]
     public void SearchNeverStoresPlaintextAndSurvivesRestart()
     {
         var title = "unique-material-917123";

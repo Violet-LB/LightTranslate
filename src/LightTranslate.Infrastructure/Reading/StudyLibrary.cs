@@ -223,54 +223,6 @@ public sealed partial class StudyLibrary(string root)
             return item;
         }
     }
-
-    public IEnumerable<LibraryMatch> Search(IEnumerable<LibraryItem> entries, string query, CancellationToken token)
-    {
-        var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        bool Hit(string s) => terms.All(t => s.Contains(t, StringComparison.OrdinalIgnoreCase));
-        string Excerpt(string s) => ReadingGuide.Snippet(s, terms.FirstOrDefault() ?? "", 96);
-        foreach (var item in entries)
-        {
-            token.ThrowIfCancellationRequested();
-            if (terms.Length == 0) { yield return new(item, ""); continue; }
-            var meta = string.Join(" ", item.Title, item.ShelfTitle,item.Type, item.Category,item.SourceGroup, string.Join(" ", item.Review?.Values ?? []));
-            if (Hit(meta)) { yield return new(item, Excerpt(meta)); continue; }
-            StudyData data;
-            try { data = Load(item.Id); }
-            catch (Exception error) when (StorageError(error)) { continue; }
-            LibraryMatch? match = null;
-            if (data.Paper is { } book)
-            {
-                foreach (var note in book.Annotations)
-                {
-                    var s = $"{note.KindName} {note.Label} {note.Quote} {note.MarginTranslation} {note.Comment}";
-                    if (Hit(s)) { match = new(item, Excerpt(s), Image: note.Id); break; }
-                }
-                var notes = book.Notes.ToDictionary(n => n.BlockId);
-                if (match is null)
-                foreach (var block in book.Layout.Blocks)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var note = notes.GetValueOrDefault(block.Id);
-                    var s = $"{block.Text} {block.Translation} {note?.Comment} {note?.Analysis}";
-                    if (Hit(s)) { match = new(item, Excerpt(s), block.Id); break; }
-                }
-                if (match is null)
-                foreach (var term in book.Glossary)
-                {
-                    var s = $"{term.Source} {term.Target}";
-                    if (Hit(s)) { match = new(item, Excerpt(s)); break; }
-                }
-            }
-            if (data.Notebook is { } notebook)
-                foreach (var element in notebook.Items)
-                {
-                    var s = element.SearchText;
-                    if (Hit(s)) { match = new(item, Excerpt(s), Element: element.Id); break; }
-                }
-            if (match is not null) yield return match;
-        }
-    }
 }
 
 /// <summary>同一窗口串行提交，不让前一次慢写覆盖新文字。退出时只需等待最后一次提交。</summary>
