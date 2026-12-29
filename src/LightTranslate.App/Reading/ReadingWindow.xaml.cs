@@ -355,7 +355,7 @@ public partial class ReadingWindow : Window
         }
         PlanSave(false);
         var unavailable = snapshot.Layout.Kind == DocumentKind.Pdf && !_pdfAvailable;
-        Notify(unavailable ? "原 PDF 已移动或内容变化。文字与笔记已恢复，可点“关联原件”重新定位相同文件。" :
+        Notify(unavailable ? "原 PDF 不可用，译文和笔记仍可查看。点“页边译注”关联同一份 PDF。" :
             snapshot.IsExample ? "教学示例 · 译文已预置。下方刻度对应章节，红点标出摘录。" :
             snapshot.Layout.Warnings.Count > 0 ? string.Join("  ", snapshot.Layout.Warnings) :
             LocalOnly ? "本机研读 · Ctrl+D 摘录，Ctrl+S 保存进度，F11 专注阅读。" :
@@ -402,6 +402,7 @@ public partial class ReadingWindow : Window
             _dirty ? "修改未保存" : _filePath.Length > 0 ? "已保存" : "本地阅读";
         var translated = _rows.Count(r => r.HasTranslation);
         var pending = _rows.Count(r => r.CanTranslate);
+        if (layout.Kind == DocumentKind.Pdf && !_pdfAvailable) kind += " · 待关联原件";
         DocMeta.Text = ActualWidth < 1040
             ? $"{kind}  ·  已译 {translated}/{pending}  ·  {saved}"
             : $"{kind}    ·    {_rows.Count} 段    ·    已译 {translated} / {pending}    ·    {saved}";
@@ -469,12 +470,13 @@ public partial class ReadingWindow : Window
         Margins.Visibility = Show(_marginMode);
         Prev.Content = _marginMode ? "上一页" : "上一段";
         Next.Content = _marginMode ? "下一页" : "下一段";
-        MarginView.Visibility = Show(_pdfAvailable);
+        MarginView.Visibility = Show(_snapshot.Layout.Kind == DocumentKind.Pdf);
         MarginLabel.Text = "页边译注";
         MarginView.Style=(Style)FindResource(_marginMode?"Soft":"Tool");
         Prev.ToolTip= _marginMode ? "Page Up" : "Alt+↑";
         Next.ToolTip= _marginMode ? "Page Down" : "Alt+↓";
-        MarginView.ToolTip = _marginMode ? "回到段落阅读  Ctrl+Shift+T" : "在 PDF 原页旁点选或圈译  Ctrl+Shift+T";
+        MarginView.ToolTip = !_pdfAvailable ? "关联原 PDF 后恢复页边译注  Ctrl+Shift+T" :
+            _marginMode ? "回到段落阅读  Ctrl+Shift+T" : "在 PDF 原页旁点选或圈译  Ctrl+Shift+T";
         var peek = !_focus && _peek && _pdfAvailable;
         PageNotes.Visibility = Show(_writing);
         if (!peek || _writing) _originalOnly = false;
@@ -549,19 +551,13 @@ public partial class ReadingWindow : Window
 
     private async void Peek_Click(object sender, RoutedEventArgs e)
     {
-        _writing = _marginMode = false;
         if (_snapshot?.Layout.Kind != DocumentKind.Pdf) return;
         if (!_pdfAvailable)
         {
-            if (Busy) return;
-            var dialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Filter = "原 PDF|*.pdf", Title = "选择内容相同的 PDF 原件",
-                AddToRecent = false, CheckFileExists = true
-            };
-            if (dialog.ShowDialog(this) == true) await ReattachAsync(dialog.FileName);
+            await PickOriginalAsync(openMargins: false);
             return;
         }
+        _writing = _marginMode = false;
         _focus = false;
         _peek = !_peek;
         ApplyPanels();
@@ -625,7 +621,8 @@ public partial class ReadingWindow : Window
     }
     private void PlaceReaderTools(double width)
     {
-        var together = width >= (_pdfAvailable?1260:1160) && !_focus && !_writing && !_originalOnly && !_marginMode;
+        var pdf = _snapshot?.Layout.Kind == DocumentKind.Pdf;
+        var together = width >= (pdf ? 1260 : 1160) && !_focus && !_writing && !_originalOnly && !_marginMode;
         var holder = together ? TopModes : LowerModes;
         if (holder.Child != ReaderBar)
         {
@@ -636,7 +633,7 @@ public partial class ReadingWindow : Window
         ReaderBar.Padding = together ? new Thickness(0) : new Thickness(9,4,_focus ? 151 : 9,4);
         ReaderBar.BorderThickness = new Thickness(0,0,0,together ? 0 : 1);
         TopDivider.Visibility = Show(together);
-        PadLabel.Visibility = Show(width >= (together ? (_pdfAvailable ? 1440 : 1350) : 1080));
+        PadLabel.Visibility = Show(width >= (together ? (pdf ? 1440 : 1350) : 1080));
     }
 
     private void ReadingPane_SizeChanged(object sender, SizeChangedEventArgs args) =>

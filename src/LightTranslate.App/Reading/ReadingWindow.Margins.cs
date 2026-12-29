@@ -28,11 +28,21 @@ public partial class ReadingWindow
     private PageAnnotation? SelectedRegion => _marginMode && _regionKey != null ?
         PageNotes.Annotations.FirstOrDefault(a=>a.IsMargin && AreaKey(a.Id)==_regionKey) : null;
     private static string AreaKey(Guid id)=>"area-"+id.ToString("N");
-    private ReadingAppearance SavedAppearance() => _appearance with
+    private ReadingAppearance SavedAppearance()
     {
-        PdfMargins=_marginMode, ActiveMargin=SelectedRegion?.Id, MarginSides=_sides,
-        PdfPosition=_marginMode ? Margins.CapturePosition() : null
-    };
+        // 临时找不到文件时，退回段落模式不能覆盖上次的页码、缩放和选区。
+        if (!_pdfAvailable && _snapshot is { Layout.Kind: DocumentKind.Pdf } missing)
+            return _appearance with
+            {
+                PdfMargins = missing.Appearance.PdfMargins, ActiveMargin = missing.Appearance.ActiveMargin,
+                MarginSides = _sides, PdfPosition = missing.Appearance.PdfPosition
+            };
+        return _appearance with
+        {
+            PdfMargins = _marginMode, ActiveMargin = SelectedRegion?.Id, MarginSides = _sides,
+            PdfPosition = _marginMode ? Margins.CapturePosition() : null
+        };
+    }
     private string _marginStream="";
     private string _marginError="";
 
@@ -124,10 +134,17 @@ public partial class ReadingWindow
         _areaEdited=false;
         UpdateCorrectionButton();
         Margins.Reset();
-        MarginView.Visibility=Show(_pdfAvailable);
+        MarginView.Visibility = Show(snapshot.Layout.Kind == DocumentKind.Pdf);
     }
 
-    private void Margin_Click(object sender,RoutedEventArgs e)=>SetMargins(!_marginMode);
+    private void Margin_Click(object sender, RoutedEventArgs e) => ToggleMargins();
+
+    private async void ToggleMargins()
+    {
+        if (Busy || _snapshot?.Layout.Kind != DocumentKind.Pdf) return;
+        if (_pdfAvailable) SetMargins(!_marginMode);
+        else await PickOriginalAsync(openMargins: true);
+    }
 
     internal void SetMargins(bool enabled)
     {
@@ -509,8 +526,12 @@ public partial class ReadingWindow
 
     private bool MarginKey(Key key,ModifierKeys modifiers)
     {
-        if(Busy || Home.IsVisible || !_pdfAvailable)return false;
-        if(key==Key.T && modifiers==(ModifierKeys.Control|ModifierKeys.Shift)) {SetMargins(!_marginMode);return true;}
+        if (Busy || Home.IsVisible || _snapshot?.Layout.Kind != DocumentKind.Pdf) return false;
+        if (key == Key.T && modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            ToggleMargins();
+            return true;
+        }
         if(!_marginMode)return false;
         if (ReferenceDrawer.IsVisible && key==Key.Escape) { HideReference(); return true; }
         if (ReferenceDrawer.IsVisible && modifiers==ModifierKeys.Control && key==Key.Enter)

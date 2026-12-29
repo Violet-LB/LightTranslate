@@ -293,6 +293,49 @@ internal static class MarginChecks
                 check(resumed.CurrentItem!=null && resumed.Margins.IsVisible,"显式续读恢复页边阅读模式");
             }
             finally {resumed.CloseForExit();}
+
+            // 移动文件时用全新的加密测试库，不依赖、不写入实际的用户文献库。
+            var moves = new StudyLibrary(Path.Combine(output, "moved-library", Guid.NewGuid().ToString("N")));
+            var missing = Path.Combine(output, "missing-" + Guid.NewGuid().ToString("N") + ".pdf");
+            var oldStudy = restored with { Layout = restored.Layout with { SourcePath = missing } };
+            var oldEntry = moves.Save(new StudyData(oldStudy, null), null, true, initialTopic: "图文摘录");
+            var digest = oldEntry.Digest;
+            check(ReadingWindow.FindMovedOriginal([oldEntry], src, digest)?.Id == oldEntry.Id,
+                "唯一失效本地来源可自动关联");
+            check(ReadingWindow.FindMovedOriginal([oldEntry with { Location = src }], missing, digest) == null,
+                "仍存在的来源不能改绑");
+            check(ReadingWindow.FindMovedOriginal([oldEntry, oldEntry with { Id = Guid.NewGuid() }], src, digest) == null,
+                "同文不同笔记有歧义时不自动合并");
+            check(ReadingWindow.FindMovedOriginal([oldEntry with { Archived = true }], src, digest) == null &&
+                ReadingWindow.FindMovedOriginal([oldEntry with { Title = "测试（恢复副本）" }], src, digest) == null &&
+                ReadingWindow.FindMovedOriginal([oldEntry], src, "different") == null &&
+                ReadingWindow.FindMovedOriginal([oldEntry], @"\\server\share\paper.pdf", digest) == null,
+                "不改绑归档、恢复副本、不同内容或网络路径");
+            var movedWindow = new ReadingWindow(services with { Library = moves })
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false,
+                ShowInTaskbar = false, Left = -22000, Top = -22000, Width = 1100, Height = 740
+            };
+            try
+            {
+                movedWindow.Show();
+                Finish(movedWindow.OpenLibraryAsync(new(oldEntry, "")));
+                check(movedWindow.MarginView.IsVisible && movedWindow.MarginView.ToolTip.ToString()!.Contains("关联") &&
+                    movedWindow.PeekButton.Content.ToString() == "关联原件", "缺失原件时页边入口仍可发现");
+                check(!movedWindow.Margins.IsVisible && movedWindow.Snapshot().Appearance.PdfMargins,
+                    "缺件时保留原阅读偏好和笔记，不展示错误原页");
+                ReadingWorkspaceChecks.Capture(movedWindow, "missing-original");
+                Finish(movedWindow.OpenAsync(src));
+                Until(() => movedWindow.Margins.IsVisible && movedWindow.Margins.Original.Source != null, "移动后打开原件恢复页边");
+                var linked = moves.List().Single();
+                check(linked.Id == oldEntry.Id && linked.Location == src && linked.Topic == oldEntry.Topic &&
+                    linked.Stamp != oldEntry.Stamp, "改名后的同一份 PDF 沿用原文献，保留分类");
+                check(moves.Load(linked.Id).Paper!.Annotations.Single(n => n.Id == region.Id).Comment == region.Comment &&
+                    moves.Load(linked.Id, oldEntry.Stamp).Paper!.Layout.SourcePath == missing,
+                    "重新关联保留原有图文笔记和可回退的旧路径");
+                check(fake.Sources.Count == modelCount+1, "找回原件不向外发送文字");
+            }
+            finally { movedWindow.CloseForExit(); }
         }
         finally
         {

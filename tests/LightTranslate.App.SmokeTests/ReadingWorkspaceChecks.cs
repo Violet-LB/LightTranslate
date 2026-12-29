@@ -362,7 +362,15 @@ internal static class ReadingWorkspaceChecks
             Finish(window.ReattachAsync(pdfSaved.Layout.SourcePath));
             check(window.PagePreview.IsVisible && window.SourcePath == pdfSaved.Layout.SourcePath &&
                 window.IsModified, "只重新关联内容完全相同的 PDF");
+            Finish(window.SaveToAsync(Path.Combine(Output, "matched.qyread")));
+            Finish(window.OpenAsync(record));
+            Finish(window.ReattachAsync(dual, openMargins: true));
+            check(window.SourcePath == moved && !window.Margins.IsVisible, "错误原件不进入页边模式");
+            Finish(window.ReattachAsync(pdfSaved.Layout.SourcePath, openMargins: true));
+            Until(() => window.Margins.IsVisible && window.Margins.Original.Source != null, "从关联原件直接进入页边模式");
+            check(window.Current!.HasTranslation && fake.Requests.Count == 2, "原译文保留，不自动重译");
             window.LoadSnapshot(ReadingSnapshot.FromText("First test.\n\nSecond test.", "片段"));
+            check(!window.MarginView.IsVisible, "纯文字模式不展示 PDF 操作");
             Finish(window.TranslateAsync("Whole"));
             check(fake.Requests.Count == 4 && window.Snapshot().Layout.Blocks.All(b => b.Status == DocumentBlockStatus.Done),
                 "全文翻译使用同一版面");

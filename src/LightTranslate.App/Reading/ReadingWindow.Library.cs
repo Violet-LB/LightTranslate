@@ -204,7 +204,8 @@ public partial class ReadingWindow
         await FileOperation("正在打开加密文献…", token => RestoreStudyAsync(match, copy, token));
     }
 
-    private async Task RestoreStudyAsync(LibraryMatch match, Revision? copy, CancellationToken token)
+    private async Task RestoreStudyAsync(LibraryMatch match, Revision? copy, CancellationToken token,
+        string? relocatedPath = null)
     {
         if (Library is null) return;
         var entry = match.Item;
@@ -212,7 +213,17 @@ public partial class ReadingWindow
         if (data.Paper is not { } doc) return;
         if (copy is not null)
             doc = doc with { Layout = doc.Layout with { Title = doc.Layout.Title + "（恢复副本）" } };
+        if (relocatedPath != null)
+        {
+            if (copy != null || doc.Layout.Kind != DocumentKind.Pdf || doc.SourceDigest != entry.Digest ||
+                !string.Equals(doc.Layout.SourcePath, entry.Location, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("存档已更新，原来的笔记没有改动。请重新打开这份 PDF。");
+            doc = doc with { Layout = doc.Layout with { SourcePath = relocatedPath } };
+            data = data with { Paper = doc };
+        }
         var available = await HasMatchingPdfAsync(doc, token);
+        if (relocatedPath != null && !available)
+            throw new InvalidDataException("PDF 在打开期间发生变化，没有更改原来的笔记或位置。");
         var old = data;
         if (available && copy==null && PdfStudyUpgrade.Needed(doc))
         {
@@ -254,11 +265,16 @@ public partial class ReadingWindow
             if (Library.Paused) { _dirty = true; Notify("恢复副本未保存。按 Ctrl+S 另存。"); }
             else await CommitAsync(true);
         }
-        else if(upgraded)
+        else if (upgraded || relocatedPath != null)
         {
-            var saved=Library.Paused ? false : await CommitAsync(true);
-            if(Library.Paused || saved)
-                Notify(UpgradeMessage(doc)+(Library.Paused ? "自动保存已暂停。" : "已保留原版本。"));
+            PlanSave(true);
+            var saved = !Library.Paused && await CommitAsync(true);
+            if (Library.Paused || saved)
+            {
+                var message = relocatedPath == null ? "" : "已根据 PDF 内容找回这篇文献的进度和笔记。";
+                if (upgraded) message += UpgradeMessage(doc);
+                Notify(message + (Library.Paused ? "自动保存已暂停。" : "已保留原版本。"));
+            }
         }
         else PlanSave(false);
         if (data.Drafts.Count > 0) Notify($"已恢复 {data.Drafts.Count} 处待确认修订，原译文仍保留。");
@@ -270,11 +286,19 @@ public partial class ReadingWindow
         var list = await Task.Run(Library.List, token);
         var same = list.Where(x => !x.Archived && !x.IsNotebook && x.Digest.Length > 0 &&
             string.Equals(path, x.Location, StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (same.Length == 0) return false;
+        var canRecover = IsLocalPdfPath(path) && list.Any(x => !x.Archived && !x.IsNotebook && x.Type == "PDF");
+        if (same.Length == 0 && !canRecover) return false;
         var hash = await ReadingFile.DigestAsync(path, token);
-        var found = same.FirstOrDefault(x => string.Equals(hash, x.Digest, StringComparison.Ordinal) && !x.Title.EndsWith("（恢复副本）", StringComparison.Ordinal));
-        if (found is null) return false;
-        await RestoreStudyAsync(new(found, ""), null, token);
+        var found = same.FirstOrDefault(x => x.Digest == hash && !x.Title.EndsWith("（恢复副本）", StringComparison.Ordinal));
+        if (found != null)
+        {
+            await RestoreStudyAsync(new(found, ""), null, token);
+            return true;
+        }
+        if (!canRecover) return false;
+        var moved = await Task.Run(() => FindMovedOriginal(list, path, hash), token);
+        if (moved == null || Library.Paused) return false;
+        await RestoreStudyAsync(new(moved, ""), null, token, path);
         return true;
     }
 

@@ -116,39 +116,6 @@ public partial class ReadingWindow
         });
     }
 
-    private static async Task<bool> HasMatchingPdfAsync(ReadingSnapshot saved, CancellationToken token)
-    {
-        var path = saved.Layout.SourcePath;
-        if (saved.Layout.Kind != DocumentKind.Pdf || string.IsNullOrEmpty(saved.SourceDigest) ||
-            !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
-            !string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase) ||
-            !File.Exists(path)) return false;
-        try { return await ReadingFile.DigestAsync(path, token) == saved.SourceDigest; }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
-    }
-
-    internal async Task ReattachAsync(string path)
-    {
-        if (Busy || _snapshot is not { Layout.Kind: DocumentKind.Pdf } saved) return;
-        await FileOperation("正在核对 PDF 原件…", async token =>
-        {
-            var candidate = saved with { Layout = saved.Layout with { SourcePath = path } };
-            if (!await HasMatchingPdfAsync(candidate, token))
-            {
-                Notify("这份 PDF 与保存时不一致，已保留原来的文字和笔记。", true);
-                return;
-            }
-            token.ThrowIfCancellationRequested();
-            PagePreview.Clear();
-            _snapshot = candidate;
-            _pdfAvailable = _peek = true;
-            SetDirty();
-            UpdateHeader();
-            ApplyPanels();
-            Notify("文件内容一致，已恢复原页。Ctrl+S 可记住新位置。");
-        });
-    }
-
     private async void Save_Click(object sender, RoutedEventArgs e) => await SaveAsync();
 
     private string BaseName()

@@ -28,7 +28,9 @@ public partial class ReadingWindow
         }
         if (reading)
         {
-            if (_pdfAvailable) Actions.Add(_marginMode ? "返回段落阅读" : "页边译注", "Ctrl+Shift+T", "IPageEdit", "PDF 原页 圈译 旁注 划线", () => SetMargins(!_marginMode));
+            if (_snapshot?.Layout.Kind == DocumentKind.Pdf)
+                Actions.Add(!_pdfAvailable ? "关联原件并恢复页边译注" : _marginMode ? "返回段落阅读" : "页边译注",
+                    "Ctrl+Shift+T", "IPageEdit", "PDF 原页 圈译 旁注 划线 关联", ToggleMargins);
             if (_pdfAvailable && (PageNotes.Annotations.Count>0 || _rows.Any(r=>r.HasTranslation || r.Note!=null)))
                 Actions.Add("导出原页与两侧译注 PDF","","IExport","页边 旁注 导出 原文",()=>_ = ChooseOutputAsync("MarginPdf"));
             if (_marginMode && Margins.Selected is { Graphic:false } && Margins.TargetInView())
