@@ -1,0 +1,1079 @@
+<Window x:Class="LightTranslate.App.TranslationCardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:LightTranslate.App"
+        Title="LightTranslate.TranslationCard"
+        Width="404"
+        MinWidth="360"
+        MaxWidth="1100"
+        MinHeight="154"
+        MaxHeight="900"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <Window.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Reading/ReaderStyles.xaml" />
+        </ResourceDictionary.MergedDictionaries>
+        <Style x:Key="FormulaPreviewMenuStyle" TargetType="ContextMenu">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Padding="8" CornerRadius="4" BorderThickness="1"
+                                Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="MenuItem">
+                        <Setter Property="Padding" Value="8,6" />
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="MenuItem">
+                                    <Border x:Name="ItemSurface" Padding="{TemplateBinding Padding}" CornerRadius="4">
+                                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Track x:Name="PART_Track"
+                                   Orientation="{TemplateBinding Orientation}"
+                                   IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton x:Name="PageBack" Command="ScrollBar.PageUpCommand"
+                                                  Focusable="False" Opacity="0" />
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb x:Name="Handle" MinHeight="24" MinWidth="24">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Margin="2" CornerRadius="3"
+                                                        Background="{DynamicResource CardSubtleTextBrush}"
+                                                        Opacity="0.4" />
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton x:Name="PageForward" Command="ScrollBar.PageDownCommand"
+                                                  Focusable="False" Opacity="0" />
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Orientation" Value="Vertical">
+                                <Setter TargetName="Handle" Property="MinWidth" Value="0" />
+                            </Trigger>
+                            <Trigger Property="Orientation" Value="Horizontal">
+                                <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
+                                <Setter TargetName="Handle" Property="MinHeight" Value="0" />
+                                <Setter TargetName="PageBack" Property="Command" Value="ScrollBar.PageLeftCommand" />
+                                <Setter TargetName="PageForward" Property="Command" Value="ScrollBar.PageRightCommand" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto" />
+                    <Setter Property="Height" Value="10" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ReadingToolButton" TargetType="Button">
+            <Setter Property="MinWidth" Value="28" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="7,3" />
+            <Setter Property="Margin" Value="0,0,4,3" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="4"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CardCloseButton"
+               TargetType="Button">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground"
+                    Value="{DynamicResource CardSubtleTextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CloseSurface"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CloseSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource PanelBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CloseSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  触发器按「由弱到强」声明：同属性上后声明的触发器胜出，
+              所以激活态必须排在未选中态之后。  -->
+        <Style x:Key="CardPinButton"
+               TargetType="ToggleButton">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground"
+                    Value="{DynamicResource CardSubtleTextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="PinSurface"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource PanelBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource AccentTextBrush}" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked"
+                                               Value="True" />
+                                    <Condition Property="IsMouseOver"
+                                               Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource AccentTextBrush}" />
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked"
+                                               Value="True" />
+                                    <Condition Property="IsPressed"
+                                               Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="PinSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground"
+                                        Value="{DynamicResource AccentTextBrush}" />
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CardActionButton"
+               TargetType="Button">
+            <Setter Property="MinWidth" Value="92" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="15,8" />
+            <Setter Property="BorderBrush"
+                    Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background"
+                    Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface"
+                                Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentPressedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface"
+                                        Property="Opacity"
+                                        Value="0.48" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CardSecondaryActionButton"
+               TargetType="Button">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="Background"
+                    Value="{DynamicResource SurfaceElevatedBrush}" />
+            <Setter Property="BorderBrush"
+                    Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground"
+                    Value="{DynamicResource TextBrush}" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface"
+                                Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface"
+                                        Property="Opacity"
+                                        Value="0.48" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CardVocabularyRowButton"
+               TargetType="Button">
+            <Setter Property="MinHeight" Value="42" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush"
+                    Value="{DynamicResource DividerBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Foreground"
+                    Value="{DynamicResource TextBrush}" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RowSurface"
+                                Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSubtleBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="RowSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentSoftBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="15" TextOptions.TextFormattingMode="Ideal">
+        <!-- 阴影单独合成，避免把正文、公式和图标一起栅格化。 -->
+        <Border CornerRadius="4" Background="{DynamicResource ReaderPaper}" IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="21" Direction="270" Opacity="0.18" ShadowDepth="5" Color="{DynamicResource ShadowColor}"/>
+            </Border.Effect>
+        </Border>
+        <Border Background="{DynamicResource ReaderPaper}"
+                BorderBrush="{DynamicResource ReaderLine}"
+                BorderThickness="1"
+                CornerRadius="4">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition x:Name="ResultRow"
+                                   Height="Auto"
+                                   MinHeight="88" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition x:Name="VocabularyRow"
+                                   Height="Auto" />
+                    <RowDefinition x:Name="LatexRow"
+                                   Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Padding="16,10,10,8"
+                        Background="Transparent"
+                        Cursor="SizeAll"
+                        MouseLeftButtonDown="DragSurface_OnMouseLeftButtonDown"
+                        ToolTip="按住顶部可拖动翻译卡片">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Path Width="10" Height="18" Margin="1,0,2,0" VerticalAlignment="Top" Fill="{DynamicResource ReaderSun}" Stretch="Fill" Data="M0 0H10V18L5 14L0 18Z"/>
+
+                        <StackPanel Grid.Column="1"
+                                    Margin="10,0,7,0"
+                                    VerticalAlignment="Center"
+                                    Orientation="Vertical">
+                            <TextBlock x:Name="HeaderText" TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"
+                                       FontFamily="Microsoft YaHei UI"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       Text="轻译" />
+                            <Grid>
+                            <Border x:Name="StatusPill"
+                                    Margin="0,3,0,0"
+                                    Padding="0"
+                                    HorizontalAlignment="Left"
+                                    Background="{DynamicResource StatusLoadingBackground}"
+                                    BorderBrush="{DynamicResource StatusLoadingBorder}"
+                                    BorderThickness="0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse x:Name="StatusDot"
+                                             Width="5"
+                                             Height="5"
+                                             Margin="0,0,6,0"
+                                             VerticalAlignment="Center"
+                                             Fill="{DynamicResource StatusLoadingForeground}" />
+                                    <TextBlock x:Name="StatusText" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"
+                                               VerticalAlignment="Center"
+                                               FontFamily="Microsoft YaHei UI"
+                                               FontSize="11.5"
+                                               FontWeight="Normal"
+                                               Foreground="{DynamicResource StatusLoadingForeground}" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="CopyFeedbackText" Visibility="Collapsed" VerticalAlignment="Stretch" Padding="0,3,0,0"
+                                FontSize="11.5" TextTrimming="CharacterEllipsis" Background="{DynamicResource ReaderPaper}" Foreground="{DynamicResource AccentTextBrush}" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal">
+
+                            <Button x:Name="AddVocabularyButton" Style="{StaticResource ToolIcon}" Visibility="Collapsed" Width="28"
+                                    ToolTip="{Binding Content,RelativeSource={RelativeSource Self}}" Click="AddVocabularyButton_OnClick" Content="加入生词本">
+                                <Button.ContentTemplate>
+                                    <DataTemplate>
+                                        <Path x:Name="Bookmark" Style="{StaticResource Glyph}" Data="{StaticResource IBookmark}" Width="14" Height="15"/>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding}" Value="已加入">
+                                                <Setter TargetName="Bookmark" Property="Fill" Value="{DynamicResource ReaderSun}" />
+                                                <Setter TargetName="Bookmark" Property="Stroke" Value="{DynamicResource ReaderSun}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </Button.ContentTemplate>
+                            </Button>
+                            <Button x:Name="SpeakOriginal" Width="26" Height="28" Margin="0,0,3,0" Style="{StaticResource IconButton}"
+                                    Tag="Speak" Click="Quick_Click" ToolTip="本机朗读原文，再点或按 Esc 停止"
+                                    AutomationProperties.Name="朗读原文" Visibility="Collapsed">
+                                <Path Style="{StaticResource Glyph}" Data="{StaticResource IVoice}" Width="14" Height="14" Margin="0" Stroke="{DynamicResource ReaderSubtle}" />
+                            </Button>
+                            <Button x:Name="OpenReading" Width="28" Height="28" Margin="0,0,4,0" Style="{StaticResource IconButton}"
+                                    Visibility="{Binding Visibility, ElementName=NoteCopyButton}" Click="OpenReading_Click"
+                                    ToolTip="送到研读台，核对原文、做笔记并提问" AutomationProperties.Name="送到研读台">
+                                <Path Width="15" Height="14" Stretch="Uniform" Stroke="{DynamicResource ReaderAccent}"
+                                      StrokeThickness="1.4" StrokeLineJoin="Round"
+                                      Data="M12,5 Q8,2 2,4 V20 Q7,18 12,21 Q17,18 22,20 V4 Q16,2 12,5 V21 M5,8 Q7,7 9,8 M15,8 Q17,7 19,8" />
+                            </Button>
+                            <ToggleButton x:Name="PinButton"
+                                          Margin="0,0,4,0"
+                                          Style="{StaticResource CardPinButton}"
+                                          Visibility="Collapsed"
+                                          Checked="PinButton_OnChecked"
+                                          Unchecked="PinButton_OnUnchecked"
+                                          ToolTip="钉住卡片，翻译新内容时另开一张">
+                                <Path Width="11"
+                                      Height="11"
+                                      Data="M 3 2.5 L 9 2.5 M 4 2.5 L 4 6 M 8 2.5 L 8 6 M 3 6 L 9 6 M 6 6 L 6 10.5"
+                                      Stroke="{Binding Foreground,
+                                          RelativeSource={RelativeSource
+                                          AncestorType=ToggleButton}}"
+                                      StrokeThickness="1.2"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Stretch="Uniform" />
+                            </ToggleButton>
+                            <Button VerticalAlignment="Center"
+                                    Style="{StaticResource CardCloseButton}"
+                                    Click="CloseButton_OnClick"
+                                    ToolTip="关闭">
+                                <Path Width="10"
+                                      Height="10"
+                                      Data="M 1 1 L 9 9 M 9 1 L 1 9"
+                                      Stroke="{Binding Foreground,
+                                          RelativeSource={RelativeSource
+                                          AncestorType=Button}}"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Stretch="Uniform" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1"
+                        Margin="18,0"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="0,0,0,1" />
+
+                <Border x:Name="ResultRegion"
+                        Grid.Row="2"
+                        Margin="16,7,14,5"
+                        MinHeight="84"
+                        Padding="3,2,3,4"
+                        Background="{DynamicResource ReaderPaper}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <WrapPanel x:Name="ReadingToolbar" Margin="0,0,0,9" Visibility="Collapsed">
+                            <Button x:Name="SmallerTextButton" Content="A−" Tag="-1"
+                                    Style="{StaticResource ReadingToolButton}" Click="ReadingSizeButton_OnClick"
+                                    ToolTip="缩小正文与公式" AutomationProperties.Name="缩小阅读字号" />
+                            <Button x:Name="ReadingScaleButton" Content="100%" Tag="0"
+                                    Style="{StaticResource ReadingToolButton}" Click="ReadingSizeButton_OnClick"
+                                    ToolTip="恢复默认字号" AutomationProperties.Name="恢复默认字号" />
+                            <Button x:Name="LargerTextButton" Content="A+" Tag="1"
+                                    Style="{StaticResource ReadingToolButton}" Click="ReadingSizeButton_OnClick"
+                                    ToolTip="放大正文与公式" AutomationProperties.Name="放大阅读字号" />
+                            <Button x:Name="NextFormulaButton" Content="公式 ↓"
+                                    Style="{StaticResource ReadingToolButton}" Click="NextFormulaButton_OnClick"
+                                    ToolTip="逐条定位公式；双击公式可放大查看" Visibility="Collapsed" />
+                            <Button x:Name="ComfortableReadingButton" Content="舒展 ↗"
+                                    Style="{StaticResource ReadingToolButton}" Click="ComfortableReadingButton_OnClick"
+                                    ToolTip="展开阅读，再点一次恢复原尺寸" AutomationProperties.Name="切换舒展阅读" />
+                            <Button x:Name="CheckValues" Content="待核对" Visibility="Collapsed"
+                                    Click="OpenReading_Click" Style="{StaticResource ReadingToolButton}"
+                                    Padding="5,2" Background="{DynamicResource WarningSoftBrush}" Foreground="{DynamicResource WarningBrush}"
+                                    ToolTip="数字、百分号或编号引文有差异。点击进入研读台核对。" />
+                        </WrapPanel>
+                    <ScrollViewer x:Name="ResultScrollViewer" Grid.Row="1"
+                                  MaxHeight="260"
+                                  CanContentScroll="False"
+                                  ScrollChanged="ResultScrollViewer_OnScrollChanged"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border x:Name="OriginalPanel" Visibility="Collapsed" Background="{DynamicResource ReaderMist}"
+                                    BorderThickness="1" BorderBrush="{DynamicResource ReaderLine}" Margin="0,0,0,11"
+                                    Padding="11,9" CornerRadius="4">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,5">
+                                        <Button Content="复制原文" DockPanel.Dock="Right" Style="{StaticResource Small}" Tag="CopySource" Click="Quick_Click" />
+                                        <TextBlock x:Name="SourceLabel" Text="原文" Style="{StaticResource Quiet}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <local:MathTextView x:Name="OriginalText" Role="Original" ReadingScale="0.9" />
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="RevisionBox" Visibility="Collapsed" Background="{DynamicResource ReaderFocus}"
+                                    BorderThickness="0" BorderBrush="{DynamicResource ReaderTint}" Margin="0,0,0,11" Padding="11,9" CornerRadius="4">
+                                <StackPanel>
+                                    <TextBlock Text="专业精校" FontWeight="SemiBold" Foreground="{DynamicResource ReaderAccent}" FontSize="13" />
+                                    <TextBlock x:Name="ReviewInfo" Style="{StaticResource Quiet}" Margin="0,5" />
+                                    <local:MathTextView x:Name="RevisedText" Role="Translation" ReadingScale="0.94" />
+                                    <WrapPanel Margin="0,5,0,0">
+                                        <Button x:Name="AcceptReview" Style="{StaticResource Soft}" Content="采用精校" Click="AcceptReview_Click" />
+                                        <Button x:Name="KeepOriginal" Style="{StaticResource Tool}" Content="保留原译" Click="KeepOriginal_Click" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="TranslationNoticeText"
+                                       Margin="0,0,0,10"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       Visibility="Collapsed" />
+                            <Button x:Name="FormulaImageButton"
+                                    Content="框选原图校对"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,0,0,10"
+                                    Style="{StaticResource Soft}" MinHeight="28" Padding="9,3"
+                                    ToolTip="框选后可按原图校对。发送截图需在设置中开启，并选择支持图片的公式模型。"
+                                    Click="FormulaImageButton_OnClick"
+                                    Visibility="Collapsed" />
+                            <local:MathTextView x:Name="ResultText"
+                                                AutomationProperties.Name="译文" />
+
+                            <StackPanel x:Name="WordPanel" Margin="1,5,0,0"
+                                        Visibility="Collapsed">
+                                <WrapPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="WordText" TextOptions.TextFormattingMode="Ideal"
+                                               TextWrapping="Wrap"
+                                               FontFamily="Georgia, Microsoft YaHei UI"
+                                               FontSize="22"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource ReaderTitle}" />
+                                    <Border x:Name="PhoneticBadge" Margin="10,2,0,0"
+                                            Padding="8,3"
+                                            VerticalAlignment="Top"
+                                            Background="Transparent"
+                                            CornerRadius="4">
+                                        <TextBlock x:Name="PhoneticText"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource ReaderAccent}" />
+                                    </Border>
+                                </WrapPanel>
+                                <WrapPanel x:Name="Subjects" Visibility="Collapsed" Margin="0,10,0,0" AutomationProperties.Name="按使用语境切换词义"/>
+                                <StackPanel x:Name="SensesPanel"
+                                            Margin="0,10,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <GridSplitter x:Name="VocabularySplitter"
+                              Grid.Row="3"
+                              Height="18"
+                              Margin="0"
+                              HorizontalAlignment="Stretch"
+                              VerticalAlignment="Center"
+                              Background="Transparent"
+                              Cursor="SizeNS"
+                              ResizeDirection="Rows"
+                              ResizeBehavior="PreviousAndNext"
+                              ShowsPreview="False"
+                              Visibility="Collapsed"
+                              ToolTip="拖动调整译文与生词本的相对高度">
+                    <GridSplitter.Template>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Border x:Name="SplitterBand"
+                                    Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource DividerBrush}"
+                                    BorderThickness="0,1">
+                                <Border Width="48"
+                                        Height="5"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource AccentSoftBrush}"
+                                        CornerRadius="3" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="SplitterBand"
+                                            Property="Background"
+                                            Value="{DynamicResource AccentSubtleBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </GridSplitter.Template>
+                </GridSplitter>
+
+                <Border x:Name="VocabularyShelf"
+                        Grid.Row="4"
+                        Margin="0"
+                        VerticalAlignment="Stretch"
+                        Background="{DynamicResource PanelBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="0"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                            <Border x:Name="VocabularyPanel"
+                                Grid.Row="1"
+                                Margin="18,0,18,16"
+                                MinHeight="90"
+                                Padding="0"
+                                Background="{DynamicResource SurfaceElevatedBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Visibility="Collapsed">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="VocabularyEmptyText"
+                                           Grid.Row="0"
+                                           Margin="8,10"
+                                           HorizontalAlignment="Center"
+                                           FontFamily="Microsoft YaHei UI"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource CardSubtleTextBrush}"
+                                           Text="还没有生词，翻译后可以从这里加入。" />
+                                <ScrollViewer Grid.Row="0"
+                                               VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="VocabularyPreviewItems">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Padding="12,10"
+                                                        Background="Transparent"
+                                                        BorderBrush="{DynamicResource DividerBrush}"
+                                                        BorderThickness="0,0,0,1">
+                                                    <Grid>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto" />
+                                                            <RowDefinition Height="Auto" />
+                                                        </Grid.RowDefinitions>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock FontFamily="Microsoft YaHei UI"
+                                                                   FontSize="12.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource TextBrush}"
+                                                                   Text="{Binding Term}" />
+                                                        <TextBlock Grid.Column="1"
+                                                                   Margin="8,0,0,0"
+                                                                   FontFamily="Microsoft YaHei UI"
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource AccentTextBrush}"
+                                                                   Text="{Binding PartOfSpeech}" />
+                                                        <TextBlock Grid.Row="1"
+                                                                   Grid.ColumnSpan="2"
+                                                                   Margin="0,4,0,0"
+                                                                   FontFamily="Microsoft YaHei UI"
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                                   Text="{Binding Meaning}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   TextWrapping="NoWrap" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <Button Grid.Row="1"
+                                        Margin="0"
+                                        HorizontalAlignment="Stretch"
+                                        Style="{StaticResource CardVocabularyRowButton}"
+                                        Click="OpenVocabularyBook_OnClick"
+                                        Content="打开完整生词本" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="LatexShelf"
+                        Grid.Row="5"
+                        Margin="0"
+                        VerticalAlignment="Stretch"
+                        Background="{DynamicResource PanelBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="0,1,0,1"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Margin="20,9,14,9">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="24"
+                                    Height="20"
+                                    Background="{DynamicResource AccentSoftBrush}"
+                                    CornerRadius="4">
+                                <TextBlock HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           FontFamily="Consolas"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentTextBrush}"
+                                           Text="TeX" />
+                            </Border>
+                            <TextBlock x:Name="LatexStatusText"
+                                       Grid.Column="1"
+                                       Margin="8,0,8,0"
+                                       VerticalAlignment="Center"
+                                       FontFamily="Microsoft YaHei UI"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       Text="公式排版"
+                                       TextTrimming="CharacterEllipsis"
+                                       TextWrapping="NoWrap" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button x:Name="LatexCancelButton"
+                                    Style="{StaticResource CardSecondaryActionButton}"
+                                    Visibility="Collapsed"
+                                    Click="LatexCancelButton_OnClick"
+                                    Content="取消转换" />
+                            <Button x:Name="LatexCopyButton"
+                                    Style="{StaticResource CardSecondaryActionButton}"
+                                    Visibility="Collapsed"
+                                    Click="LatexCopyButton_OnClick"
+                                    Content="复制 LaTeX" />
+                            </StackPanel>
+                        </Grid>
+
+                        <ScrollViewer x:Name="LatexScrollViewer" Grid.Row="1"
+                                      MaxHeight="220"
+                                      Margin="18,0,18,14"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock x:Name="LatexModelText"
+                                           Margin="0,0,0,8"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <local:MathTextView x:Name="LatexText"
+                                                    AutomationProperties.Name="公式排版" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ReaderLine}" Padding="9,7,12,9">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <WrapPanel x:Name="MoreBar" Margin="0,0,0,5" Visibility="Collapsed">
+                            <Button x:Name="VocabularyToggleButton" Style="{StaticResource Small}" Padding="7,3" MinHeight="29"
+                                    Visibility="{Binding Visibility,ElementName=VocabularyShelf}" Click="VocabularyToggle_OnClick"
+                                    ToolTip="{Binding Text,ElementName=VocabularyCountText}" AutomationProperties.Name="查看生词本">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontSize="12" Text="生词本"/>
+                                    <Path x:Name="VocabularyChevron" Data="{StaticResource IDown}" StrokeThickness="1" Style="{StaticResource Glyph}" Width="6" Height="6" Margin="3,0,0,0"/>
+                                    <TextBlock x:Name="VocabularyCountText" Visibility="Collapsed" Text="生词本"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="ReadTranslation" Style="{StaticResource Small}" Padding="6,3" MinHeight="29" Tag="SpeakTranslation" Click="Quick_Click"
+                                            ToolTip="朗读译文" AutomationProperties.Name="朗读译文">
+                                        <TextBlock FontSize="12" Text="朗读译文"/>
+                                    </Button>
+                            <Button x:Name="ExcerptButton" Style="{StaticResource Small}" Padding="8,3" MinHeight="29" Tag="Tray"
+                                            ToolTip="将摘录夹移入研读台" AutomationProperties.Name="摘录夹" Click="Quick_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="移入研读台" FontSize="12"/>
+                                            <TextBlock x:Name="ClipCounter" FontSize="12" Foreground="{DynamicResource ReaderSun}" Margin="5,0,0,0"/>
+                                        </StackPanel>
+                                    </Button>
+                        </WrapPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="NoteCopyButton" Style="{StaticResource ToolIcon}" Width="30" Visibility="Collapsed" Margin="0,0,4,0"
+                                        AutomationProperties.Name="复制笔记" ToolTip="复制原文、译文和公式笔记" Click="NoteCopyButton_OnClick">
+                                    <Path Style="{StaticResource Glyph}" Data="{StaticResource IPageEdit}" Width="14" Height="14"/>
+                                </Button>
+                                <Button x:Name="CopyButton" Style="{StaticResource Action}" Padding="11,4" MinHeight="31" FontSize="12" Visibility="Collapsed" Click="CopyButton_OnClick">
+                                    <TextBlock x:Name="CopyLabel" Text="复制译文" />
+                                </Button>
+                            </StackPanel>
+                            <Grid>
+                    <StackPanel x:Name="DragHint" VerticalAlignment="Center"
+                                ClipToBounds="True"
+                                Orientation="Horizontal">
+                        <Path Width="11"
+                              Height="8"
+                              Margin="0,0,7,0"
+                              Data="M 1 1 L 10 1 M 1 4 L 7 4 M 1 7 L 9 7"
+                              Stroke="{DynamicResource CardSubtleTextBrush}"
+                              StrokeThickness="1.2"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Stretch="Fill" />
+                        <TextBlock x:Name="InteractionHintText"
+                                   VerticalAlignment="Center"
+                                   FontFamily="Microsoft YaHei UI"
+                                   FontSize="10.5"
+                                   Foreground="{DynamicResource CardSubtleTextBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap"
+                                   Text="拖动顶部移动" />
+                    </StackPanel>
+
+                                <WrapPanel x:Name="QuickStrip" Orientation="Horizontal" Visibility="Collapsed">
+                                    <Button x:Name="OriginalButton" Content="原文" Tag="Original" Style="{StaticResource Small}" Padding="6,3" MinHeight="31"
+                                            ToolTip="临时查看当次原文" Click="Quick_Click" />
+                                    <Button x:Name="OnlineWord" Content="在线详查" Tag="Online" Style="{StaticResource Small}" MinHeight="31" Padding="6,3"
+                                            Visibility="Collapsed" Click="Quick_Click" ToolTip="向当前模型查询完整释义" />
+                                    <Button x:Name="ReviewButton" Content="精校" Style="{StaticResource Small}" Click="Review_Click" Padding="6,3" MinHeight="31"
+                                            Foreground="{DynamicResource ReaderAccent}" ToolTip="请求当前模型精校，手动确认后替换。" />
+                                    <Button x:Name="LatexButton" Style="{StaticResource Small}" Click="LatexButton_OnClick" FontFamily="Georgia" FontStyle="Italic"
+                                            ToolTip="{Binding Content,RelativeSource={RelativeSource Self}}" Padding="5,3" MinHeight="31" Visibility="Collapsed" Content="转 LaTeX">
+                                        <Button.ContentTemplate>
+                                            <DataTemplate><TextBlock Text="TeX" FontFamily="Georgia" FontStyle="Italic" FontSize="13"/></DataTemplate>
+                                        </Button.ContentTemplate>
+                                    </Button>
+
+                                    <Button x:Name="CollectButton" Style="{StaticResource Small}" MinHeight="31" Padding="5,3" Tag="Collect" Content="摘录"
+                                            ToolTip="把原文和译文放入摘录夹" AutomationProperties.Name="收集摘录" Click="Quick_Click"/>
+                                    <Button x:Name="MoreActions" Style="{StaticResource Small}" MinHeight="31" Padding="5,3" Click="MoreActions_Click"
+                                            ToolTip="摘录夹、生词本与译文朗读" AutomationProperties.Name="更多操作">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="MoreCaption" Text="更多" FontSize="12" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Text,ElementName=ClipCounter}" Foreground="{DynamicResource ReaderSun}" FontWeight="Bold" FontSize="11" Margin="2,0,0,0" VerticalAlignment="Center"/>
+                                            <Path Data="{StaticResource IDown}" Style="{StaticResource Glyph}" Width="8" Height="5" Margin="4,0,0,0"/>
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </Grid>
+                        </DockPanel>
+                        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button x:Name="FormulaOnly" Content="发送原图并转 LaTeX" Margin="0,0,8,0"
+                                    Click="LatexButton_OnClick" Visibility="Collapsed" Style="{StaticResource CardActionButton}"
+                                    IsEnabled="{Binding IsEnabled,ElementName=LatexButton}"
+                                    ToolTip="仅将本次框选的图片发给公式模型"/>
+                            <Button x:Name="SettingsButton"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource CardActionButton}"
+                                Visibility="Collapsed"
+                                Click="SettingsButton_OnClick"
+                                Content="打开设置" />
+                        <Button x:Name="RetryButton"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource CardSecondaryActionButton}"
+                                Visibility="Collapsed"
+                                Click="RetryButton_OnClick"
+                                Content="重新尝试" />
+                        <Button x:Name="CancelButton"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource CardSecondaryActionButton}"
+                                Visibility="Collapsed"
+                                 Click="CancelButton_OnClick"
+                                 Content="取消" />
+                        </WrapPanel>
+                    </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Grid x:Name="ResizeLayer"
+              Visibility="Collapsed">
+            <Grid.Resources>
+                <Style TargetType="{x:Type Thumb}">
+                    <Setter Property="Focusable"
+                            Value="False" />
+                    <Setter Property="Background"
+                            Value="Transparent" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="{x:Type Thumb}">
+                                <Border Background="{TemplateBinding Background}" />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Grid.Resources>
+
+            <Path Width="10"
+                  Height="10"
+                  Margin="0,0,7,7"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Bottom"
+                  IsHitTestVisible="False"
+                  Data="M 1 9 L 9 1 M 5 9 L 9 5"
+                  Stroke="{DynamicResource CardSubtleTextBrush}"
+                  StrokeThickness="1.2"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  Stretch="Fill" />
+
+            <Thumb Width="8"
+                   HorizontalAlignment="Left"
+                   Cursor="SizeWE"
+                   Tag="Left"
+                   DragStarted="ResizeThumb_OnDragStarted"
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
+            <Thumb Width="8"
+                   HorizontalAlignment="Right"
+                   Cursor="SizeWE"
+                   Tag="Right"
+                   DragStarted="ResizeThumb_OnDragStarted"
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
+            <Thumb Height="8"
+                   VerticalAlignment="Top"
+                   Cursor="SizeNS"
+                   Tag="Top"
+                   DragStarted="ResizeThumb_OnDragStarted"
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
+            <Thumb Height="8"
+                   VerticalAlignment="Bottom"
+                   Cursor="SizeNS"
+                   Tag="Bottom"
+                   DragStarted="ResizeThumb_OnDragStarted"
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
+
+            <Thumb Width="14"
+                   Height="14"
+                   HorizontalAlignment="Left"
+                   VerticalAlignment="Top"
+                   Cursor="SizeNWSE"
+                   Tag="TopLeft"
+                   DragStarted="ResizeThumb_OnDragStarted"
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
+            <Thumb Width="14"
+                   Height="14"
+                   HorizontalAlignment="Right"
+                   VerticalAlignment="Top"
+                   Cursor="SizeNESW"
+                   Tag="TopRight"
+                   DragStarted="ResizeThumb_OnDragStarted"
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
+            <Thumb Width="14"
+                   Height="14"
+                   HorizontalAlignment="Left"
+                   VerticalAlignment="Bottom"
+                   Cursor="SizeNESW"
+                   Tag="BottomLeft"
+                   DragStarted="ResizeThumb_OnDragStarted"
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
+            <Thumb Width="18"
+                   Height="18"
+                   HorizontalAlignment="Right"
+                   VerticalAlignment="Bottom"
+                   Cursor="SizeNWSE"
+                   Tag="BottomRight"
+                   ToolTip="拖动调整卡片大小"
+                   DragStarted="ResizeThumb_OnDragStarted"
+                   DragDelta="ResizeThumb_OnDragDelta"
+                   DragCompleted="ResizeThumb_OnDragCompleted" />
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,747 @@
+<Window x:Class="LightTranslate.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:local="clr-namespace:LightTranslate.App"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="轻译设置"
+        Icon="Assets/LightTranslate.ico"
+        Width="948" Foreground="{DynamicResource ReaderInk}" PreviewKeyDown="Settings_PreviewKey"
+        Height="830"
+        MinWidth="700"
+        MinHeight="570"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource ReaderPanel}">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="29" ResizeBorderThickness="5" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Reading/ReaderStyles.xaml" />
+        </ResourceDictionary.MergedDictionaries>
+        <Style x:Key="SettingTab" TargetType="RadioButton" BasedOn="{StaticResource Switch}">
+            <Setter Property="Height" Value="41"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="13,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        </Style>
+        <Style x:Key="SectionCard" TargetType="Border">
+            <Setter Property="Margin" Value="0,0,0,14" />
+            <Setter Property="Padding" Value="3,19,6,16" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Background"
+                    Value="Transparent" />
+            <Setter Property="BorderBrush"
+                    Value="{DynamicResource ReaderLine}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style x:Key="HelpText" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineHeight" Value="20" />
+            <Setter Property="Foreground"
+                    Value="{DynamicResource MutedTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="SectionIcon" TargetType="Border">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Background"
+                    Value="Transparent" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid Style="{StaticResource WindowLayout}">
+    <Grid Background="{DynamicResource ReaderCanvas}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="186"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.RowSpan="3" Background="{DynamicResource ReaderRail}" Padding="14,28,14,18"
+                BorderThickness="0,0,1,0" BorderBrush="{DynamicResource ReaderLine}">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="11,0,0,32">
+                    <Image Width="34" Height="34" Source="Assets/LightTranslate.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="轻译" Style="{StaticResource PaperHeading}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button DockPanel.Dock="Bottom" x:Name="OpenReadingButton" Style="{StaticResource Outline}"
+                        Click="OpenReading_OnClick" Height="38" Margin="0,12,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Glyph}" Data="{StaticResource IBook}" Width="16" Height="16" Margin="0,0,8,0"/>
+                        <TextBlock Text="打开研读台" />
+                    </StackPanel>
+                </Button>
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,17">
+                    <TextBox x:Name="SearchSettings" MaxLength="64" Style="{StaticResource Field}" Padding="29,6,21,6"
+                             TextChanged="SearchSettings_Changed" AutomationProperties.Name="查找设置" />
+                    <StackPanel Orientation="Horizontal" Margin="10,0,0,0" IsHitTestVisible="False">
+                        <Path Data="{StaticResource ISearch}" Width="13" Height="13" Stroke="{DynamicResource ReaderSubtle}" Style="{StaticResource Glyph}" />
+                        <TextBlock x:Name="SearchHelp" Style="{StaticResource Quiet}" Text="查找设置   Ctrl+F" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button x:Name="ClearOption" Click="ClearOption_Click" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Style="{StaticResource ToolIcon}" MinHeight="24" Width="23" Visibility="Collapsed" ToolTip="清除搜索" AutomationProperties.Name="清除搜索">
+                        <Path Data="{StaticResource IClose}" Width="10" Height="10" Style="{StaticResource Glyph}"/>
+                    </Button>
+                </Grid>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <StackPanel x:Name="NavigationOptions">
+                    <RadioButton x:Name="NavModel" Style="{StaticResource SettingTab}" Tag="Model" Click="Navigate_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource ISettings}" Width="16" Height="16" Margin="0,0,12,0" />
+                            <TextBlock Text="翻译模型" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="NavShortcut" Style="{StaticResource SettingTab}" Tag="Shortcut" Click="Navigate_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource IScan}" Width="16" Height="16" Margin="0,0,12,0" />
+                            <TextBlock Text="划词与截图" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="NavDocument" Style="{StaticResource SettingTab}" Tag="Document" Click="Navigate_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource IPages}" Width="16" Height="16" Margin="0,0,12,0" />
+                            <TextBlock Text="文档翻译" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="NavSystem" Style="{StaticResource SettingTab}" Tag="System" Click="Navigate_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource ILock}" Width="16" Height="16" Margin="0,0,12,0" />
+                            <TextBlock Text="系统与隐私" />
+                        </StackPanel>
+                    </RadioButton>
+                        </StackPanel>
+                        <StackPanel x:Name="SearchOptions" Visibility="Collapsed" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+        <StackPanel Grid.Column="1" Margin="28,26,132,16">
+            <TextBlock x:Name="HeaderTitle" Style="{StaticResource PaperHeading}" FontSize="24" Foreground="{DynamicResource ReaderTitle}" Text="设置" />
+            <TextBlock x:Name="HeaderSubtitle" Margin="0,5,0,0" FontSize="13" TextWrapping="Wrap"
+                       Foreground="{DynamicResource ReaderSubtle}" Text="管理翻译模型、阅读工具与隐私设置" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="SettingsScroll" ScrollChanged="SettingsScroll_Changed"
+                      Padding="24,3,23,8"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Groups">
+                <Border x:Name="RecoveryBanner"
+                        Margin="0,0,0,14"
+                        Padding="14,11"
+                        Background="{DynamicResource DangerSoftBrush}"
+                        BorderBrush="{DynamicResource DangerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="RecoveryBannerText"
+                               FontSize="12"
+                               Foreground="{DynamicResource DangerBrush}"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <Border x:Name="ModelSection" Style="{StaticResource SectionCard}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource SectionIcon}">
+                                <Path Style="{StaticResource Glyph}" Data="{StaticResource ISettings}" Width="17" Height="17" Margin="0" Stroke="{DynamicResource ReaderAccent}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                <TextBlock Style="{StaticResource PaperHeading}" FontSize="18"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           Text="翻译服务" />
+                                <TextBlock Margin="0,3,0,0"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="支持多套模型配置，离线阅读无需密钥。" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Padding="0,0,0,2">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource FieldLabel}"
+                                                   Text="当前模型配置" />
+                                        <ComboBox x:Name="ProfileComboBox"
+                                                  DisplayMemberPath="Name"
+                                                  SelectionChanged="ProfileComboBox_OnSelectionChanged" />
+                                    </StackPanel>
+                                    <Button x:Name="AddProfileButton"
+                                            Grid.Column="2"
+                                            MinWidth="86"
+                                            Margin="0,25,0,0"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Click="AddProfileButton_OnClick"
+                                            Content="新建配置" />
+                                    <Button x:Name="DeleteProfileButton"
+                                            Grid.Column="4"
+                                            MinWidth="76"
+                                            Margin="0,25,0,0"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Click="DeleteProfileButton_OnClick"
+                                            Content="删除" />
+                                </Grid>
+                                <TextBlock Margin="0,13,0,0"
+                                           Style="{StaticResource FieldLabel}"
+                                           Text="配置名称" />
+                                <TextBox x:Name="ProfileNameBox"
+                                         TextChanged="ProfileNameBox_OnTextChanged" />
+                                <TextBlock Style="{StaticResource HelpText}"
+                                           Text="用便于识别的名称区分配置。保存后，新请求使用当前选中的模型。" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Margin="0,17,0,7"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="翻译语境" />
+                        <ComboBox x:Name="DomainBox" AutomationProperties.Name="翻译语境" />
+                        <TextBlock Style="{StaticResource HelpText}" Text="智能匹配依据当前文本选择术语。也可手动指定领域。精校会额外请求一次，采纳前可对照原译文。" />
+                        <CheckBox x:Name="UseReviewer" Margin="0,13,0,0" Content="专业精校使用独立模型配置" />
+                        <ComboBox x:Name="ReviewProfileBox" DisplayMemberPath="Name" Margin="22,8,0,0"
+                                  Visibility="{Binding IsChecked, ElementName=UseReviewer, Converter={StaticResource BoolVisible}}"
+                                  AutomationProperties.Name="专业精校模型" />
+                        <TextBlock Style="{StaticResource HelpText}" Margin="22,5,0,0"
+                                   Visibility="{Binding IsChecked, ElementName=UseReviewer, Converter={StaticResource BoolVisible}}"
+                                   Text="只有点精校时，才会把本段原文、译文与命中词对发给这里选择的模型。普通翻译仍使用主模型。" />
+                        <TextBlock Margin="0,17,0,7"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="API Key" />
+                        <PasswordBox x:Name="ApiKeyBox" />
+                        <TextBlock Style="{StaticResource HelpText}"
+                                   Text="使用 Windows DPAPI 加密，仅当前 Windows 用户可解密。" />
+
+                        <Grid Margin="0,17,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="2*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="Base URL" />
+                                <TextBox x:Name="BaseUrlBox" />
+                                <TextBlock Style="{StaticResource HelpText}"
+                                           Text="在线服务必须使用 HTTPS。" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="模型" />
+                                <TextBox x:Name="ModelBox" />
+                                <TextBlock Style="{StaticResource HelpText}"
+                                           Text="填写服务支持的模型名。" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,17,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="思考模式" />
+                                <ComboBox x:Name="ThinkingModeComboBox"
+                                          DisplayMemberPath="Label"
+                                          SelectedValuePath="Value" />
+                                <TextBlock Style="{StaticResource HelpText}"
+                                           Text="不兼容 thinking 参数时选择“服务默认”。" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="思考等级" />
+                                <ComboBox x:Name="ReasoningEffortComboBox"
+                                          DisplayMemberPath="Label"
+                                          SelectedValuePath="Value" />
+                                <TextBlock Style="{StaticResource HelpText}"
+                                           Text="模型不支持分级时保持“服务默认”。" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Margin="0,18,0,0"
+                                Padding="12"
+                                CornerRadius="4"
+                                Background="{DynamicResource PanelBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="TestButton"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Click="TestButton_OnClick"
+                                        Content="测试连接" />
+                                <TextBlock x:Name="ConnectionStatusText"
+                                           Grid.Column="1"
+                                           Margin="14,0,0,0"
+                                           VerticalAlignment="Center"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="保存前可先验证服务是否可用"
+                                           TextWrapping="Wrap" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="ShortcutSection" Style="{StaticResource SectionCard}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource SectionIcon}">
+                                <Path Style="{StaticResource Glyph}" Data="{StaticResource IScan}" Width="17" Height="17" Margin="0" Stroke="{DynamicResource ReaderAccent}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                <TextBlock Style="{StaticResource PaperHeading}" FontSize="18"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           Text="快捷翻译" />
+                                <TextBlock Margin="0,3,0,0"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="划词翻译与屏幕 OCR 共用同一张翻译卡片" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Padding="0,0,0,2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <CheckBox x:Name="SelectionEnabledCheckBox"
+                                              FontWeight="SemiBold"
+                                              Content="在未禁用的软件中启用划词翻译" />
+                                    <TextBlock Margin="22,5,0,0"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               Text="拖选或双击取词，点击后才发送。也可选好文字后直接按快捷键翻译。"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Border Grid.Column="1"
+                                        Padding="9,5"
+                                        VerticalAlignment="Center"
+                                        CornerRadius="4"
+                                        Background="{DynamicResource SurfaceElevatedBrush}">
+                                    <TextBlock FontSize="10.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentTextBrush}"
+                                               Text="全局划词" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <Grid Margin="0,18,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="划选后显示" />
+                                <ComboBox x:Name="PresentationBox" AutomationProperties.Name="划词显示方式">
+                                    <ComboBoxItem Content="工具栏 · 翻译、朗读、复制和收集" />
+                                    <ComboBoxItem Content="仅显示轻译图标" />
+                                    <ComboBoxItem Content="仅按快捷键时取词" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="选区直译快捷键" />
+                                <TextBox x:Name="SelectionHotkeyBox" AutomationProperties.Name="选区直译快捷键" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Style="{StaticResource HelpText}" Text="默认 Ctrl+Alt+Q，可用于键盘选区。仅快捷键模式在拖选或双击后不自动取词。" />
+                        <WrapPanel Margin="0,13,0,0">
+                            <CheckBox x:Name="ChineseSelectionBox" Content="中文划词译成英文" Margin="0,0,17,7" />
+                            <CheckBox x:Name="CleanSelectionBox" Content="整理 PDF 断行" Margin="0,0,17,7" />
+                            <CheckBox x:Name="LocalWordBox" Content="优先查本机生词与术语" Margin="0,0,0,7" />
+                        </WrapPanel>
+                        <Grid Margin="0,18,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       VerticalAlignment="Bottom"
+                                       Text="软件禁用名单" />
+                            <Button x:Name="RestoreDisabledApplicationsButton"
+                                    Grid.Column="1"
+                                    MinHeight="28"
+                                    Padding="10,4"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Click="RestoreDisabledApplicationsButton_OnClick"
+                                    Content="恢复推荐" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Text="从已安装程序中添加" />
+                        <ComboBox x:Name="InstalledApplicationsComboBox"
+                                  MaxDropDownHeight="320"
+                                  DisplayMemberPath="DisplayText"
+                                  IsTextSearchEnabled="True"
+                                  SelectionChanged="InstalledApplicationsComboBox_OnSelectionChanged"
+                                  ToolTip="选择后自动加入软件禁用名单" />
+                        <TextBlock x:Name="InstalledApplicationsStatusText"
+                                   Style="{StaticResource HelpText}"
+                                   Text="正在读取本机已安装程序…" />
+                        <TextBlock Margin="0,14,0,7"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="当前禁用项（可手动删除）" />
+                        <TextBox x:Name="DisabledApplicationsBox"
+                                 Height="96"
+                                 AcceptsReturn="True"
+                                 VerticalContentAlignment="Top"
+                                 VerticalScrollBarVisibility="Auto" />
+                        <TextBlock Style="{StaticResource HelpText}"
+                                   Text="每行对应一个进程名。也可手动填写 EXE；名单以外的软件均可划词翻译，终端类软件不会自动发送 Ctrl+C。"
+                                   TextWrapping="Wrap" />
+
+                        <Grid Margin="0,18,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="OCR 快捷键" />
+                                <ComboBox x:Name="OcrHotkeyComboBox" />
+                                <TextBlock Style="{StaticResource HelpText}"
+                                           Text="选择一个功能键即可触发；为避免日常输入误触，仅支持 F1–F11，推荐 F8。" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="当前 OCR 引擎" />
+                                <Border x:Name="OcrStatusBorder"
+                                        MinHeight="40"
+                                        Padding="11,8"
+                                        CornerRadius="4"
+                                        Background="{DynamicResource SuccessSoftBrush}"
+                                        BorderBrush="{DynamicResource SuccessSoftBrush}"
+                                        BorderThickness="1">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse x:Name="OcrStatusDot"
+                                                 Width="7"
+                                                 Height="7"
+                                                 Margin="0,0,8,0"
+                                                 VerticalAlignment="Center"
+                                                 Fill="{DynamicResource SuccessBrush}" />
+                                        <TextBlock x:Name="OcrStatusText"
+                                                   VerticalAlignment="Center"
+                                                   FontSize="12.5"
+                                                   Foreground="{DynamicResource SuccessBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Margin="0,18,0,7"
+                                   Style="{StaticResource FieldLabel}"
+                                   Text="中译英快捷键" />
+                        <ComboBox x:Name="EnglishHotkeyComboBox"
+                                  AutomationProperties.Name="中译英快捷键" />
+                        <TextBlock Style="{StaticResource HelpText}"
+                                   Text="推荐 F9。呼出输入窗后粘贴或输入中文，Ctrl+Enter 翻译，Esc 收起。使用当前翻译模型；不能与 OCR 快捷键相同。"
+                                   TextWrapping="Wrap" />
+
+                        <CheckBox x:Name="SeparateLatexProfileCheckBox"
+                                  Margin="0,18,0,0"
+                                  FontWeight="SemiBold"
+                                  Content="公式转换使用独立模型配置" />
+                        <ComboBox x:Name="LatexProfileComboBox"
+                                  Margin="22,8,0,0"
+                                  DisplayMemberPath="Name"
+                                  IsEnabled="{Binding IsChecked, ElementName=SeparateLatexProfileCheckBox}"
+                                  AutomationProperties.Name="公式转换模型配置" />
+                        <TextBlock Margin="22,5,0,0"
+                                   Style="{StaticResource HelpText}"
+                                   TextWrapping="Wrap"
+                                   Text="先在翻译服务中添加视觉模型配置，再在这里选择。正文继续使用当前翻译模型；未勾选时，公式也跟随当前模型。保存后生效。" />
+
+                        <CheckBox x:Name="LatexScreenshotCheckBox"
+                                  Margin="0,18,0,0"
+                                  FontWeight="SemiBold"
+                                  Content="发送截图给视觉模型（公式转 LaTeX 更准确）" />
+                        <TextBlock Margin="22,5,0,0"
+                                   Style="{StaticResource HelpText}"
+                                   TextWrapping="Wrap"
+                                   Text="默认开启：点击「转 LaTeX」或「按原图校对译文」时，截图才发送给公式转换所选的模型服务；截图不写入磁盘。关闭后仅发送识别文字，原图校对不可用。请为截图选择支持图片输入的模型。" />
+
+                        <Button x:Name="StartOcrButton"
+                                Margin="0,17,0,0"
+                                HorizontalAlignment="Left"
+                                Click="StartOcrButton_OnClick"
+                                Content="立即框选并翻译" />
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="DocumentSection" Style="{StaticResource SectionCard}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,17">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource SectionIcon}">
+                                <Path Style="{StaticResource Glyph}" Data="{StaticResource IPages}" Width="17" Height="17" Margin="0" Stroke="{DynamicResource ReaderAccent}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                <TextBlock Style="{StaticResource PaperHeading}" FontSize="18"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           Text="版式对照翻译" />
+                                <TextBlock Margin="0,3,0,0"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="此快捷键选择文件后直接启动全文翻译。如需本机阅读、按段翻译或记笔记，请打开研读台。"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Text="文档翻译快捷键" />
+                        <TextBox x:Name="DocumentHotkeyBox"
+                                 AutomationProperties.Name="文档翻译快捷键" />
+                        <TextBlock Style="{StaticResource HelpText}"
+                                   Text="默认 Ctrl+Alt+D。只接受 Ctrl+Alt 加一个字母或数字（可再叠加 Shift）；这个格式不会与日常打字冲突。不能与 OCR、中译英快捷键重复。"
+                                   TextWrapping="Wrap" />
+
+                        <Grid Margin="0,16,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="打开文档时的默认视图" />
+                                <ComboBox x:Name="DocumentViewModeComboBox"
+                                          AutomationProperties.Name="文档默认视图" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="默认导出格式" />
+                                <ComboBox x:Name="DocumentExportFormatComboBox"
+                                          AutomationProperties.Name="文档默认导出格式" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Margin="0,16,0,0"
+                                   Text="双语 PDF 的对照排布" />
+                        <ComboBox x:Name="DocumentDualLayoutComboBox"
+                                  AutomationProperties.Name="双语 PDF 对照排布" />
+                        <TextBlock Style="{StaticResource HelpText}"
+                                   Text="左右并排时原译文同页显示。原译交替时保留原尺寸，每页原文后跟一页译文。"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource HelpText}"
+                                   Text="PDF 保留版面和图表，Markdown 方便继续编辑。"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Margin="0,16,0,0"
+                                   Text="文档翻译引擎" />
+                        <ComboBox x:Name="DocumentEngineComboBox"
+                                  AutomationProperties.Name="文档翻译引擎" />
+                        <TextBlock Style="{StaticResource HelpText}"
+                                   Text="内置引擎支持 PDF 和 Markdown。BabelDOC 适合复杂双栏 PDF，须单独安装（AGPL）。研读台按需翻译使用内置引擎。"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                            <Button x:Name="InstallBabelDocButton"
+                                    Padding="14,7"
+                                    VerticalAlignment="Center"
+                                    Click="InstallBabelDocButton_OnClick"
+                                    Content="安装 / 检测 BabelDOC" />
+                            <TextBlock x:Name="BabelDocStatusText"
+                                       Margin="10,0,0,0"
+                                       VerticalAlignment="Center"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       Text="正在检查 BabelDOC…" />
+                        </StackPanel>
+
+                        <Button x:Name="OpenDocumentTranslationButton"
+                                Margin="0,17,0,0"
+                                HorizontalAlignment="Left"
+                                Click="OpenDocumentTranslationButton_OnClick"
+                                Content="选择文件并全文翻译" />
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="SystemSection" Style="{StaticResource SectionCard}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,17">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource SectionIcon}">
+                                <Path Style="{StaticResource Glyph}" Data="{StaticResource ISettings}" Width="17" Height="17" Margin="0" Stroke="{DynamicResource ReaderAccent}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                <TextBlock Style="{StaticResource PaperHeading}" FontSize="18"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           Text="应用选项" />
+                                <TextBlock Margin="0,3,0,0"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="调整轻译与 Windows 的协作方式" />
+                            </StackPanel>
+                        </Grid>
+
+                        <UniformGrid Columns="2">
+                            <Border Margin="0,0,7,0"
+                                    Padding="14"
+                                    CornerRadius="4"
+                                    Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1">
+                                <StackPanel>
+                                    <CheckBox x:Name="FollowThemeCheckBox"
+                                              FontWeight="SemiBold"
+                                              Content="跟随 Windows 主题" />
+                                    <TextBlock Margin="22,5,0,0"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               Text="自动适配系统外观设置"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Margin="7,0,0,0"
+                                    Padding="14"
+                                    CornerRadius="4"
+                                    Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1">
+                                <StackPanel>
+                                    <CheckBox x:Name="StartupCheckBox"
+                                              FontWeight="SemiBold"
+                                              Content="开机自动启动" />
+                                    <TextBlock Margin="22,5,0,0"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               Text="登录 Windows 后静默进入系统托盘"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <Border Margin="0,7,0,0"
+                                Padding="14"
+                                CornerRadius="4"
+                                Background="{DynamicResource PanelBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1">
+                            <StackPanel>
+                                <CheckBox x:Name="RememberCardSizeCheckBox"
+                                          FontWeight="SemiBold"
+                                          Content="记住翻译卡片的尺寸" />
+                                <TextBlock Margin="22,5,0,0"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="拖动卡片边缘调整过的大小会保留，下次打开翻译卡片沿用。只记大小不记位置，所有卡片共用同一个尺寸。"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <Border Margin="0,0,0,16"
+                        Padding="16"
+                        CornerRadius="4"
+                        Background="{DynamicResource AccentSubtleBrush}"
+                        BorderBrush="{DynamicResource AccentSubtleBrush}"
+                        BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="30"
+                                Height="30"
+                                CornerRadius="4"
+                                Background="{DynamicResource SurfaceElevatedBrush}">
+                            <Path Style="{StaticResource Glyph}" Data="{StaticResource ILock}" Width="15" Height="15" Margin="0" Stroke="{DynamicResource ReaderAccent}" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="11,0,0,0">
+                            <TextBlock FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       Text="隐私优先" />
+                            <TextBlock Margin="0,4,0,0"
+                                       FontSize="12"
+                                       LineHeight="18"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       TextWrapping="Wrap"
+                                       Text="打开的文献与笔记默认加密保存在本机文献库，可暂停自动保存。翻译、精校和提问按需发送相应内容。导出的 Word、Markdown 和 PDF 为明文。OCR 截图仅驻留内存，开启截图发送时，点击“转 LaTeX”或“按原图校对译文”才会发送。无遥测。" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Column="1" Grid.Row="2"
+                Padding="28,15"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource DividerBrush}"
+                BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="SaveStatusText"
+                           Margin="0,0,18,0"
+                           VerticalAlignment="Center"
+                           FontSize="12"
+                           Foreground="{DynamicResource DangerBrush}"
+                           TextWrapping="Wrap" />
+                <StackPanel Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            Orientation="Horizontal">
+                    <Button x:Name="LaterButton"
+                            Margin="0,0,10,0"
+                            Style="{StaticResource SecondaryButton}"
+                            Click="LaterButton_OnClick"
+                            Content="稍后设置"
+                            Visibility="Collapsed" />
+                    <Button x:Name="SaveButton"
+                            MinWidth="132"
+                            Click="SaveButton_OnClick"
+                            Content="保存设置" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+        <local:CaptionButtons Panel.ZIndex="4"/>
+    </Grid>
+</Window>

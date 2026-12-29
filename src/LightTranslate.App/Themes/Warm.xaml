@@ -1,0 +1,30 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Light.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <SolidColorBrush x:Key="ReaderPaper" Color="#FCF8EF" />
+    <SolidColorBrush x:Key="ReaderPanel" Color="#F4EFE5" />
+    <SolidColorBrush x:Key="ReaderField" Color="#EDE6D8" />
+    <SolidColorBrush x:Key="ReaderLine" Color="#E2DAC9" />
+    <SolidColorBrush x:Key="ReaderInk" Color="#302E28" />
+    <SolidColorBrush x:Key="ReaderSubtle" Color="#706758" />
+    <SolidColorBrush x:Key="ReaderAccent" Color="#815222" />
+    <SolidColorBrush x:Key="ReaderPrimary" Color="#815222" />
+    <SolidColorBrush x:Key="ReaderActive" Color="#EFE1CA" />
+    <SolidColorBrush x:Key="ReaderFocus" Color="#F5ECD9" />
+    <SolidColorBrush x:Key="ReaderMark" Color="#F1CD70" />
+    <SolidColorBrush x:Key="ReaderTitle" Color="#45341E" />
+    <SolidColorBrush x:Key="ReaderProse" Color="#554837" />
+    <SolidColorBrush x:Key="ReaderMist" Color="#F8F3EA" />
+    <SolidColorBrush x:Key="ReaderPrimaryHover" Color="#67431F" />
+    <SolidColorBrush x:Key="ReaderMint" Color="#EEEDDC" />
+    <SolidColorBrush x:Key="ReaderTint" Color="#E8DCC7" />
+    <SolidColorBrush x:Key="ReaderRail" Color="#F3EDE1" />
+    <SolidColorBrush x:Key="ReaderCanvas" Color="#FBF5E8" />
+    <SolidColorBrush x:Key="FolioEditor" Color="#FCF8EF" />
+    <SolidColorBrush x:Key="FolioMargin" Color="#F1E8D5" />
+    <SolidColorBrush x:Key="FolioSelection" Color="#EDE2D1" />
+    <SolidColorBrush x:Key="FolioRule" Color="#604D3D" />
+    <SolidColorBrush x:Key="ReaderJade" Color="#905A27" />
+</ResourceDictionary>

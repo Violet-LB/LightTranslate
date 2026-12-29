@@ -1,0 +1,136 @@
+<UserControl x:Class="LightTranslate.App.MarkdownFlowView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:LightTranslate.App"
+             Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="FlowRetryButton"
+               TargetType="Button"
+               BasedOn="{StaticResource SecondaryButton}">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer x:Name="FlowScroll"
+                  Padding="0,2,0,10"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="FlowList"
+                      Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Margin="0,0,0,2"
+                            Padding="24,16"
+                            BorderBrush="{DynamicResource DividerBrush}"
+                            BorderThickness="0,0,0,1">
+                        <Grid>
+                            <!-- 不翻译的块（表格 / 代码 / 图片 / 公式 / 参考文献）整行原样显示。 -->
+                            <StackPanel Visibility="{Binding WideVisibility}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontSize="{Binding LabelFontSize}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               Text="{Binding KindLabel}" />
+                                    <TextBlock Margin="8,0,0,0"
+                                               FontSize="{Binding LabelFontSize}"
+                                               Foreground="{DynamicResource CardSubtleTextBrush}"
+                                               Text="{Binding StatusText}" />
+                                </StackPanel>
+                                <Image Margin="0,9,0,0"
+                                       HorizontalAlignment="Left"
+                                       MaxHeight="280"
+                                       Source="{Binding Image}"
+                                       Stretch="Uniform"
+                                       Visibility="{Binding ImageVisibility}" />
+                                <local:MathTextView Role="Code" Margin="0,9,0,0"
+                                                    Text="{Binding TableText}" ReadingScale="{Binding MathReadingScale}"
+                                                    Visibility="{Binding TableVisibility}" />
+                                <TextBox Margin="0,9,0,0"
+                                         MaxHeight="260"
+                                         MinHeight="34"
+                                         Padding="10,7"
+                                         AcceptsReturn="True"
+                                         FontFamily="{Binding TextFontFamily}"
+                                         FontSize="{Binding TextFontSize}"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         IsReadOnly="True"
+                                         Text="{Binding RawText, Mode=OneWay}"
+                                         TextWrapping="NoWrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Visibility="{Binding RawVisibility}" />
+                            </StackPanel>
+
+                            <!-- 可翻译的块：左原文右译文，跟随视图档位隐藏其中一栏。 -->
+                            <Grid Visibility="{Binding NarrowVisibility}" MaxWidth="{Binding ColumnLimit}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{Binding SourceWidth}" />
+                                    <ColumnDefinition Width="{Binding Gutter}" />
+                                    <ColumnDefinition Width="{Binding TargetWidth}" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Visibility="{Binding SourceVisibility}">
+                                    <TextBlock FontSize="{Binding LabelFontSize}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               Text="原文" />
+                                    <local:MathTextView Margin="0,6,0,0" Text="{Binding SourceText}" Role="Original"
+                                                        ReadingScale="{Binding MathReadingScale}" Visibility="{Binding SourceFormula}"/>
+                                    <TextBlock Margin="0,6,0,0" Visibility="{Binding SourcePlain}"
+                                               FontFamily="Georgia, Cambria, Microsoft YaHei UI"
+                                               FontSize="{Binding SourceSize}" LineHeight="{Binding TextLineHeight}"
+                                               FontWeight="{Binding TextWeight}"
+                                               Foreground="{DynamicResource ReaderInk}"
+                                               Text="{Binding SourceText}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2"
+                                            Visibility="{Binding TranslationVisibility}">
+                                    <TextBlock FontSize="{Binding LabelFontSize}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               Text="{Binding TargetHeading}" />
+                                    <local:MathTextView Margin="0,6,0,0" Role="Translation"
+                                                        ReadingScale="{Binding MathReadingScale}"
+                                                        Text="{Binding TranslationText}"
+                                                        Visibility="{Binding FormulaVisibility}" />
+                                    <TextBlock Margin="0,5,0,0"
+                                               FontFamily="{Binding TextFontFamily}"
+                                               FontSize="{Binding TextFontSize}"
+                                               FontWeight="{Binding TextWeight}"
+                                               Foreground="{DynamicResource ReaderProse}" LineHeight="{Binding TextLineHeight}"
+                                               Text="{Binding TranslationText}"
+                                               TextWrapping="Wrap"
+                                               Visibility="{Binding PlainVisibility}" />
+                                    <TextBlock Margin="0,5,0,0"
+                                               FontSize="{Binding LabelFontSize}"
+                                               Text="{Binding StatusText}"
+                                               TextWrapping="Wrap"
+                                               Visibility="{Binding StatusVisibility}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground"
+                                                        Value="{DynamicResource MutedTextBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsFailed}"
+                                                                 Value="True">
+                                                        <Setter Property="Foreground"
+                                                                Value="{DynamicResource DangerBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Button Margin="0,8,0,0"
+                                            HorizontalAlignment="Left"
+                                            Click="RetryButton_OnClick"
+                                            Content="重试此段"
+                                            Style="{DynamicResource FlowRetryButton}"
+                                            Visibility="{Binding RetryVisibility}" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ScrollViewer>
+</UserControl>
