@@ -22,7 +22,9 @@ public sealed class NoteThumbnail : IValueConverter
         }
     }
 
-    private static BitmapImage Decode(byte[] bytes)
+    private static BitmapImage Decode(byte[] bytes) => Read(bytes, 144, 112);
+
+    internal static BitmapImage Read(byte[] bytes, int maxWidth, int maxHeight)
     {
         using var stream = new MemoryStream(bytes, false);
         var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
@@ -33,8 +35,11 @@ public sealed class NoteThumbnail : IValueConverter
         thumb.BeginInit();
         thumb.StreamSource = stream;
         thumb.CacheOption = BitmapCacheOption.OnLoad;
-        if (width >= height) thumb.DecodePixelWidth = Math.Min(144, width);
-        else thumb.DecodePixelHeight = Math.Min(112, height);
+        if (width > maxWidth || height > maxHeight)
+        {
+            if ((long)width * maxHeight >= (long)height * maxWidth) thumb.DecodePixelWidth = maxWidth;
+            else thumb.DecodePixelHeight = maxHeight;
+        }
         thumb.EndInit();
         thumb.Freeze();
         return thumb;

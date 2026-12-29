@@ -609,5 +609,6 @@
                 </StackPanel>
             </Border>
         </Border>
+        <local:PictureViewer x:Name="PictureDetail" Grid.RowSpan="3" Panel.ZIndex="9"/>
     </Grid>
 </Window>

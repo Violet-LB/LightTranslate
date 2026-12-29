@@ -357,7 +357,17 @@ internal static class SelectionChecks
             Drag(new(309*sx,180*sx),new(565*sx,334*sx));
             Wait(()=>!w.Busy && m.PicturePreview.Source!=null && m.Comment.IsKeyboardFocused,"截图后就地配文");
             check(!w.Snapshot().Annotations.Any(n=>n.Label=="截图笔记"),"预览不留下空笔记");
-            m.Comment.Text="同样的准确率，不同的召回率。\n复核正例数。";Settle();
+            PictureViewerChecks.Open(m.PictureFrame);
+            w.PictureDetail.Close();
+            check(!w.Snapshot().Annotations.Any(n => n.Label == "截图笔记"), "大图看完直接返回不产生空笔记");
+            PictureViewerChecks.Open(m.PictureFrame);
+            PictureViewerChecks.Press(w.PictureDetail, Key.E);
+            m.Comment.Text = "同样的准确率，不同的召回率。\n复核正例数。";
+            Settle();
+            check(w.PictureDetail.IsOpen && w.PictureDetail.MemoHost.Child == m.Comment &&
+                w.Snapshot().Annotations.Count(n => n.Label == "截图笔记") == 1, "首次在大图下输入只保留一张图");
+            w.PictureDetail.Close();
+            Settle();
             var study=w.Snapshot();
             var picture=study.Annotations.Single(n=>n.Label=="截图笔记");
             var material=NotebookMaterial.Collect(study,Guid.NewGuid()).Single(n=>n.CropId==picture.Id);
@@ -368,6 +378,51 @@ internal static class SelectionChecks
             check(model.Calls==2 && requests.Count==2,"勾选即译也不提交截图");
             m.Auto.IsChecked=false;
             ReadingWorkspaceChecks.Capture(w,"picture-note");
+            m.Comment.Focus();
+            m.Comment.Select(3, 3);
+            var paperScale = m.Paper.Width;
+            var paperOffset = m.Viewport.VerticalOffset;
+            var detail = w.PictureDetail;
+            PictureViewerChecks.Open(m.PictureFrame);
+            check(detail.IsOpen && detail.Caption.Text.Contains("第 1 页"), "原图带页码");
+            detail.ZoomAt(new(detail.Stage.ActualWidth * .65, detail.Stage.ActualHeight / 2), 2);
+            Wait(() => detail.Viewport.Image.Width > 760, "缩略图换成笔记原始分辨率");
+            check(detail.Viewport.Zoom == 2 && PictureViewerChecks.Press(detail, Key.Right) &&
+                PictureViewerChecks.Press(detail, Key.PageDown), "异步换图保持放大倍数，方向键与翻页不穿透");
+            ReadingWorkspaceChecks.Capture(w, "picture-detail-zoom");
+            check(PictureViewerChecks.Press(detail, Key.Escape), "原图返回");
+            Settle();
+            check(!detail.IsOpen && m.Comment.IsKeyboardFocused && m.Comment.SelectionStart == 3 &&
+                m.Comment.SelectionLength == 3 && m.Comment.Text == picture.Comment && m.CurrentPage == 1 &&
+                Math.Abs(m.Paper.Width - paperScale) < 1 && Math.Abs(m.Viewport.VerticalOffset - paperOffset) < 1,
+                "查看图片不丢输入焦点、插入点、原页比例或滚动位置");
+            var editorHome = m.Comment.Parent;
+            PictureViewerChecks.Inspect(w, m.PictureFrame, detail, Settle, check, "picture-detail");
+            PictureViewerChecks.Open(m.PictureFrame);
+            PictureViewerChecks.Press(detail, Key.E);
+            Settle();
+            check(m.Comment.Parent == detail.MemoHost && m.Comment.IsKeyboardFocused, "大图使用同一个输入框");
+            m.Comment.CaretIndex = m.Comment.Text.Length;
+            m.Comment.SelectedText = " 核对分母。";
+            Settle();
+            var caret = m.Comment.CaretIndex;
+            PictureViewerChecks.Press(detail, Key.Escape);
+            Settle();
+            check(m.Comment.Parent == editorHome && m.Comment.IsKeyboardFocused && m.Comment.CaretIndex == caret &&
+                w.Snapshot().Annotations.Single(n => n.Id == picture.Id).Comment.EndsWith("核对分母。"),
+                "大图书写保留同一条批注、编辑位置和输入焦点");
+            m.Comment.Undo();
+            Settle();
+            check(m.Comment.Text == picture.Comment && w.Snapshot().Annotations.Single(n => n.Id == picture.Id).Comment == picture.Comment,
+                "返回后可撤销在大图下的修改");
+            m.Comment.Redo();
+            Settle();
+            check(m.Comment.Text.EndsWith("核对分母。"), "原页可恢复已撤销的输入");
+            PictureViewerChecks.Open(m.PictureFrame);
+            detail.Close();
+            Settle();
+            check(!detail.IsOpen && detail.Artwork.Source == null && model.Calls == 2 &&
+                w.Snapshot().Annotations.Count == study.Annotations.Count, "快速关闭不重开、不保存空笔记、不发图");
             m.SelectAt(new(95,265));Wait(()=>m.Selected?.Label=="摘要"&&!w.Busy,"已译摘要可直接回看");
             check(model.Calls==2,"回看已有摘要不重复送译");
             void CheckZoom()
@@ -436,7 +491,19 @@ internal static class SelectionChecks
             }
             Seam(false);Seam(true);
             check(model.Calls==2 && requests.Count==2,"翻页不触发额外请求");
+            m.ZoomTo("Width");
+            m.SelectAt(new(picture.Bounds.CenterX, picture.Bounds.CenterY));
+            Wait(() => m.PicturePreview.Source != null && m.PicturePreview.IsVisible, "回到图片批注");
+            PictureViewerChecks.Open(m.PictureFrame);
+            PictureViewerChecks.Press(detail, Key.E);
+            check(detail.MemoHost.Child == m.Comment, "编辑图片途中退出窗口");
         }
-        finally { w.CloseForExit();pump();SynchronizationContext.SetSynchronizationContext(previous); }
+        finally
+        {
+            w.CloseForExit();
+            pump();
+            SynchronizationContext.SetSynchronizationContext(previous);
+            check(!w.PictureDetail.IsOpen && w.PictureDetail.MemoHost.Child == null, "退出时释放大图、归还编辑器");
+        }
     }
 }

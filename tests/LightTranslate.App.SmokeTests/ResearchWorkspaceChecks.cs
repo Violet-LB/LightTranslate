@@ -193,6 +193,9 @@ internal static class ResearchWorkspaceChecks
             pad.SavedMaterial.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             until(() => pad.Material.Items.Count == 4, "素材栏显示四条图文笔记");
             Capture(pad, "pad-editor");
+            var inspectedNote = pad.Current;
+            PictureViewerChecks.Inspect(pad, pad.ImagePaper, pad.PictureDetail, Settle, check, "research-note-detail");
+            check(pad.Current == inspectedNote && pad.Body.Text.Contains("召回率"), "研究笔记返回原图文，编辑内容不变");
             check(pad.EditPane.IsVisible && pad.MainScroll.Items.Count == 6, "连续笔记保留全部条目与当前编辑器");
             check(pad.Book.Items[2].OriginBounds.HasValue && pad.Book.Items[2].OriginPage == 1, "保留原页矩形位置用于重复检查");
             click(pad.InsertReference);

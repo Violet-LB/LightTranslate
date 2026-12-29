@@ -101,15 +101,7 @@ public partial class MarginPaper
         if (bytes==null) return;
         try
         {
-            using var stream=new System.IO.MemoryStream(bytes,false);
-            var bitmap=new System.Windows.Media.Imaging.BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth=680;
-            bitmap.StreamSource=stream;
-            bitmap.EndInit();
-            bitmap.Freeze();
-            PicturePreview.Source=bitmap;
+            PicturePreview.Source = NoteThumbnail.Read(bytes, 760, 480);
             PictureFrame.Visibility=Visibility.Visible;
         }
         catch (Exception ex) when (ex is System.IO.IOException or FormatException or NotSupportedException or ArgumentException) { }

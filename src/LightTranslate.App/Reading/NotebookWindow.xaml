@@ -366,5 +366,6 @@
                 </DockPanel>
             </Border>
         </Grid>
+        <local:PictureViewer x:Name="PictureDetail" Panel.ZIndex="9"/>
     </Grid>
 </Window>

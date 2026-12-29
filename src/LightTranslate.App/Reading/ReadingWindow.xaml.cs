@@ -52,6 +52,10 @@ public partial class ReadingWindow : Window
         _services = services;
         InitializeComponent();
         ConnectMargins();
+        PictureDetail.Attach(Margins.PictureFrame, Margins.PicturePreview, Margins.Comment,
+            () => $"第 {Margins.CurrentPage} 页　·　{Margins.Selected?.Label}", () => Margins.PicturePreview.Tag as byte[]);
+        PictureDetail.Attach(PageNotes.ImagePaper, PageNotes.Crop, PageNotes.Comment,
+            () => $"第 {PageNotes.Active?.Page} 页　·　{PageNotes.Active?.DisplayLabel}", () => PageNotes.Active?.Image);
         if (LocalOnly)
         {
             Home.SelectionState.Visibility = Home.Preferences.Visibility = Visibility.Collapsed;
@@ -694,6 +698,7 @@ public partial class ReadingWindow : Window
     {
         if (!ConfirmExit()) { e.Cancel = true; return; }
         _closing = true;
+        PictureDetail.Close(false);
         _saveDelay.Stop();
         _findTimer.Stop();
         _scrollTimer?.Stop();

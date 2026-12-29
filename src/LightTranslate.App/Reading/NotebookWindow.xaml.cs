@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LightTranslate.Core.Reading;
 using LightTranslate.Infrastructure.Reading;
@@ -74,6 +73,8 @@ public partial class NotebookWindow : Window
         _library = library;
         _session = new StudySession(library, entry);
         InitializeComponent();
+        PictureDetail.Attach(ImagePaper, Artwork, Body,
+            () => Current?.Title ?? "研究笔记", () => Current?.Image);
         if (SystemParameters.WorkArea is { Width: > 0, Height: > 0 } area)
         {
             Width = Math.Clamp(area.Width - 28, MinWidth, Width);
@@ -213,8 +214,7 @@ public partial class NotebookWindow : Window
             ImagePaper.Visibility = Show(item.Image is not null);
             if (item.Image is { } png)
             {
-                using var buffer = new MemoryStream(png, false);
-                Artwork.Source = BitmapFrame.Create(buffer, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                Artwork.Source = NoteThumbnail.Read(png, 1280, 796);
             }
             Quote.Text = item.Quote;
             Translated.Text = item.Translation;
@@ -698,6 +698,8 @@ public partial class NotebookWindow : Window
 
     private void KeyPressed(object sender, KeyEventArgs args)
     {
+        if (PictureDetail.IsOpen && !(args.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control))
+        { PictureDetail.HandleKey(args); return; }
         if (args.Key == Key.F1) { args.Handled = true; ReadingGuideWindow.Open(this,1); return; }
         if (PickerKey(args)) return;
         if (args.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
@@ -751,6 +753,7 @@ public partial class NotebookWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!_closed && !ConfirmClose()) { e.Cancel = true; return; }
+        PictureDetail.Close(false);
         _timer.Stop();
         _typeset.Stop();
         _hosts.Clear();

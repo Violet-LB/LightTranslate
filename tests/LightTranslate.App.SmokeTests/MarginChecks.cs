@@ -232,6 +232,8 @@ internal static class MarginChecks
                 "重新点选原框可在同侧找到旧译和个人笔记");
             Click(m.TakePage);
             check(w.PageNotes.Active?.Id==region.Id && w.PageNotes.IsVisible,"页边原图转入原页笔记");
+            PictureViewerChecks.Inspect(w, w.PageNotes.ImagePaper, w.PictureDetail, Settle, check, "page-note-detail");
+            check(w.PageNotes.Active?.Id == region.Id && w.PageNotes.Comment.Text == "对照原表", "大图关闭后仍编辑同一条原页笔记");
             Click(w.MarginView);
             check(m.IsVisible && m.Selected?.Area==true, "从原页笔记原位返回圈译");
             MarginsExportCheck(w.Snapshot(),region);

@@ -3,7 +3,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.Windows.Media.Imaging;
 using LightTranslate.Core.Reading;
 using UserControl = System.Windows.Controls.UserControl;
 
@@ -136,15 +135,7 @@ public partial class PageNotebook : UserControl
             Quote.Text = ReadingGuide.Snippet(item.Quote, length: 140);
             Quote.ToolTip = item.Quote;
             Quote.Visibility = item.Quote.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            using var stream = new MemoryStream(item.Image, false);
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            // 画面很窄的竖向局部不能按固定宽度放大解码，直接按原像素交给 WPF 缩放。
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            Crop.Source = image;
+            Crop.Source = NoteThumbnail.Read(item.Image, 960, 528);
             ActiveChanged?.Invoke();
             Crop.MaxHeight = item.Kind == AnnotationKind.Character ? 92 : 176;
             Refresh();

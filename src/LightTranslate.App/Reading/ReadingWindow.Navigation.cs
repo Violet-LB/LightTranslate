@@ -410,6 +410,8 @@ public partial class ReadingWindow
 
     private async void Window_KeyDown(object sender, KeyEventArgs e)
     {
+        if (PictureDetail.IsOpen && !(e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control))
+        { PictureDetail.HandleKey(e); return; }
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var control = Keyboard.Modifiers == ModifierKeys.Control;
         var alt = Keyboard.Modifiers == ModifierKeys.Alt;

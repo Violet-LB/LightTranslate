@@ -74,7 +74,7 @@
                     <Border x:Name="CropHint" Background="{DynamicResource ReaderSunSoft}" Padding="12,8" Margin="0,0,0,9" CornerRadius="4" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderSun}" Text="在左侧原页拖出新的范围。仅替换图片，文字保持不变。按 Esc 取消。"/>
                     </Border>
-                    <Border Background="White" CornerRadius="0" BorderThickness="0" BorderBrush="{DynamicResource ReaderLine}"
+                    <Border x:Name="ImagePaper" Background="White" CornerRadius="0" BorderThickness="0" BorderBrush="{DynamicResource ReaderLine}"
                             Padding="7,9" MinHeight="62">
                         <Image x:Name="Crop" Stretch="Uniform" MaxHeight="176" RenderOptions.BitmapScalingMode="HighQuality" />
                     </Border>
