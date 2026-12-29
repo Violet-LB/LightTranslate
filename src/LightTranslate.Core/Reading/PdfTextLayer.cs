@@ -58,27 +58,67 @@ public sealed class PdfTextLayer
     public PdfTextRange? WordAt(ScreenPoint point)
     {
         if (Hit(point) is not { } hit) return null;
-        var chars=Rows[hit.Row].Glyphs;
-        var index=Math.Min(hit.Offset,chars.Length-1);
-        if (index>0 && Math.Abs(chars[index-1].Bounds.CenterX-point.X) <
-            Math.Abs(chars[index].Bounds.CenterX-point.X)) index--;
-        var first=index;
-        var last=index;
-        bool Letter(int n) => n>=0 && n<chars.Length &&
-            (char.IsLetterOrDigit(chars[n].Text,0) || chars[n].Text=="_") &&
+        var chars = Rows[hit.Row].Glyphs;
+        var index = Math.Min(hit.Offset, chars.Length - 1);
+        if (index > 0 && Math.Abs(chars[index - 1].Bounds.CenterX - point.X) <
+            Math.Abs(chars[index].Bounds.CenterX - point.X)) index--;
+        index = ResolveOverlappingWord(chars, index, point);
+        var first = index;
+        var last = index;
+        bool Letter(int n) => n >= 0 && n < chars.Length &&
+            (char.IsLetterOrDigit(chars[n].Text, 0) || chars[n].Text == "_") &&
             !DocumentTextBlockBuilder.IsCjk(chars[n].Text[0]);
+        // 文字层中的标点经常不带空格。只有两侧确实紧邻，连字符、撇号和小数点才能连词。
+        bool Touching(int n)
+        {
+            var a = chars[n - 1].Bounds;
+            var b = chars[n].Bounds;
+            return !chars[n].SpaceBefore && b.Left - a.Right <= Math.Max(1.15, Math.Max(a.Height, b.Height) * .32);
+        }
         bool Part(int n) => Letter(n) ||
-            (chars[n].Text is "-" or "‐" or "‑" or "'" or "’" or "." && Letter(n-1) && Letter(n+1) &&
-             !chars[n].SpaceBefore && !chars[n+1].SpaceBefore);
+            (chars[n].Text is "-" or "‐" or "‑" or "'" or "’" or "." && Letter(n - 1) && Letter(n + 1) &&
+             Touching(n) && Touching(n + 1));
         // 脚注数字、紧排的图内标签可能没有可见空隙。双击仍应尊重原文件里的词边界。
-        bool BreakBefore(int n) => chars[n].SpaceBefore || chars[n].WordStart && Letter(n-1) && Letter(n);
+        bool BreakBefore(int n) => chars[n].SpaceBefore || chars[n].WordStart && Letter(n - 1) && Letter(n);
         if (Part(index))
         {
-            while (first>0 && !BreakBefore(first) && Part(first-1)) first--;
-            while (last+1<chars.Length && !BreakBefore(last+1) && Part(last+1)) last++;
-            if (last+1<chars.Length && !chars[last+1].SpaceBefore && chars[last+1].Text is "%" or "％") last++;
+            while (first > 0 && !BreakBefore(first) && Part(first - 1)) first--;
+            while (last + 1 < chars.Length && !BreakBefore(last + 1) && Part(last + 1)) last++;
+            if (last + 1 < chars.Length && char.IsDigit(chars[last].Text[^1]) &&
+                chars[last + 1].Text is "%" or "％" && Touching(last + 1)) last++;
         }
-        return Select(new(hit.Row,first),new(hit.Row,last+1));
+        return Select(new(hit.Row, first), new(hit.Row, last + 1));
+    }
+
+    // 图中文字可能叠印在旧标签上，坐标并不总是从左到右递增。只有多个词框同时
+    // 命中时才比较它们的物理中心，不改变普通文字的字间选择和原始复制顺序。
+    private static int ResolveOverlappingWord(PdfGlyph[] chars, int index, ScreenPoint point)
+    {
+        var hits = 0;
+        var nearest = index;
+        var cost = double.PositiveInfinity;
+        for (var start = 0; start < chars.Length;)
+        {
+            var end = start + 1;
+            while (end < chars.Length && !chars[end].WordStart && !chars[end].SpaceBefore) end++;
+            var left = chars[start].Bounds.Left;
+            var right = chars[end - 1].Bounds.Right;
+            if (point.X >= left && point.X <= right)
+            {
+                hits++;
+                var distance = Math.Abs((left + right) / 2 - point.X);
+                if (distance < cost)
+                {
+                    cost = distance;
+                    nearest = start;
+                    for (var i = start + 1; i < end; i++)
+                        if (Math.Abs(chars[i].Bounds.CenterX - point.X) < Math.Abs(chars[nearest].Bounds.CenterX - point.X))
+                            nearest = i;
+                }
+            }
+            start = end;
+        }
+        return hits > 1 ? nearest : index;
     }
 
     // 选整段沿用正文分段（含首行缩进和标题边界），不按外接矩形重读相邻栏。

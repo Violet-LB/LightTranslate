@@ -81,6 +81,43 @@ public sealed class PdfTextLayerTests
         Assert.Equal(2,paragraph?.Lines.Length);
     }
 
+    [Theory]
+    [InlineData("right-", "Other", "Other")]
+    [InlineData("say", "’Example", "Example")]
+    [InlineData("word", "%", "%")]
+    public void WordBoundariesRespectPhysicalWhitespace(string first, string second, string expected)
+    {
+        var left = Row(first);
+        var right = Row(second, left.Bounds.Right + 12);
+        right.Glyphs[0] = right.Glyphs[0] with { WordStart = true };
+        var row = new PdfLine(left.Bounds.Union(right.Bounds), [.. left.Glyphs, .. right.Glyphs], 0, 0);
+        var layer = new PdfTextLayer([row]);
+        Assert.Equal(expected, layer.WordAt(new(right.Bounds.CenterX, right.Bounds.CenterY))?.Text);
+        Assert.Equal(first.TrimEnd('-'), layer.WordAt(new(left.Bounds.CenterX, left.Bounds.CenterY))?.Text);
+    }
+
+    [Fact]
+    public void DoubleClickDoesNotAttachAdjacentPercentSignToProse()
+    {
+        var layer = new PdfTextLayer([Row("ratio%")]);
+        Assert.Equal("ratio", layer.WordAt(new(15,14))?.Text);
+        Assert.Equal("85%", new PdfTextLayer([Row("85%")]).WordAt(new(11,14))?.Text);
+    }
+
+    [Fact]
+    public void OverlappingDiagramWordsUseTheClosestPhysicalWord()
+    {
+        var a = Row("Under", 10);
+        var b = Row("Front", 20);
+        var c = Row("Layer", 44);
+        b.Glyphs[0] = b.Glyphs[0] with { WordStart = true, SpaceBefore = true };
+        c.Glyphs[0] = c.Glyphs[0] with { WordStart = true, SpaceBefore = true };
+        var layer = new PdfTextLayer([new(a.Bounds.Union(c.Bounds),
+            [.. a.Glyphs, .. b.Glyphs, .. c.Glyphs], 0, 0)]);
+        Assert.Equal("Front", layer.WordAt(new(b.Bounds.CenterX, b.Bounds.CenterY))?.Text);
+        Assert.Equal("Layer", layer.WordAt(new(c.Bounds.CenterX, c.Bounds.CenterY))?.Text);
+    }
+
     [Fact]
     public void AdjacentSuperscriptDoesNotChangeTheWord()
     {
