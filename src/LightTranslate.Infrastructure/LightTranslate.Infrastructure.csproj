@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <EmbeddedResource Include="Documents\BabelDocPackages.json" LogicalName="LightTranslate.BabelDocPackages.json" />
+    <ProjectReference Include="..\LightTranslate.Core\LightTranslate.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Tesseract" Version="5.2.0" />
+    <!-- 文档对照翻译：PdfPig 抽文本+坐标（Apache-2.0），PDFtoImage 渲染页位图（MIT，内含 PDFium）。
+         两者都不引入 AGPL 依赖；PDF 写出器由本仓库自研（见 Documents/Pdf/）。 -->
+    <PackageReference Include="PdfPig" Version="0.1.9" />
+    <PackageReference Include="PDFtoImage" Version="4.1.0" />
+    <!-- PdfSharpCore（MIT，PDFsharp 1.5 的 .NET Core 移植）只用于"从内容流删除原文"
+         的文字算子重写；页面复制与中文回填仍走 PdfPig，不引入 AGPL 的 PDFsharp 6。 -->
+    <PackageReference Include="PdfSharpCore" Version="1.3.67" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+</Project>
