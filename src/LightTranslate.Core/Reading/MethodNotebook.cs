@@ -32,13 +32,27 @@ public sealed class MethodNotebook
     public NoteItem? Find(MethodGuide guide, MethodStep step) =>
         Book.Items.FirstOrDefault(i => i.MethodSlot == Slot(guide, step));
 
-    public bool Write(MethodGuide guide, MethodStep step, string body, HandwrittenPage? ink, byte[]? picture)
+    public MethodArchive? Archive(MethodGuide guide) =>
+        Book.Items.FirstOrDefault(i => i.MethodSlot == Section(guide))?.GuideArchive;
+
+    private static void PreserveLesson(List<NoteItem> entries, MethodGuide guide, MethodLesson? lesson, string title)
+    {
+        if (lesson?.Generated != true) return;
+        var i = entries.FindIndex(e => e.MethodSlot == Section(guide));
+        var previous = entries[i];
+        if (title.Length == 0) title = previous.GuideArchive?.LastTitle ?? "";
+        entries[i] = previous with { GuideArchive = MethodArchive.Capture(lesson, title) };
+    }
+
+    public bool Write(MethodGuide guide, MethodStep step, string body, HandwrittenPage? ink, byte[]? picture,
+        MethodLesson? lesson = null)
     {
         var prior = Find(guide, step);
         if (prior == null && string.IsNullOrWhiteSpace(body) && ink == null) return false;
         if (prior != null && prior.Body == body && prior.Ink == ink) return false;
         var entries = Book.Items.ToList();
         AddSection(entries, guide, picture);
+        PreserveLesson(entries, guide, lesson, step.Title);
         var note = prior ?? new NoteItem
         {
             MethodSlot = Slot(guide, step),
@@ -64,6 +78,7 @@ public sealed class MethodNotebook
         var entries = Book.Items.ToList();
         var before = entries.Count;
         AddSection(entries, guide, picture);
+        PreserveLesson(entries, guide, lesson, "");
         var label = guide.Figure?.Label ?? "论文方法";
         var body = lesson.ForNote(label);
         var slot = Section(guide) + "/guide/" + Fingerprint(body);

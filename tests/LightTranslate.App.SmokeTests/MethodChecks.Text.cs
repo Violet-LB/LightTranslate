@@ -71,7 +71,9 @@ internal static partial class MethodChecks
                 Wait(() => g.Ready && g.Guide?.Figure?.Page == 3, pump);
                 check(g.Guide!.Sources.Any(s => s.Page == 7) && g.Guide.Labels.Any(l => l.Text.Contains("RBED")),
                     "缓解方法对应防御章节与图内模块");
-                g.SelectNode(g.Guide.Labels.First(l => l.Text == "RBED"));
+                var rbed = g.Guide.Labels.First(l => l.Text == "RBED");
+                check(g.Guide.Related(rbed).First().Page == 7, "点图中的缩写优先匹配第 7 页方法正文");
+                g.SelectNode(rbed);
                 pump();
                 ReadingWorkspaceChecks.Capture(w, "paper-guide-second");
             }

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using LightTranslate.Core.Reading;
 using LightTranslate.Core.Selection;
 using LightTranslate.Core.Translation;
 using LightTranslate.Infrastructure.Translation;
@@ -12,11 +13,12 @@ public partial class MethodWorkspace
 {
     private CancellationTokenSource? _request;
     private TranslationServiceOptions? _previewOptions;
+    private MethodLesson? _waitingLesson;
 
     private void Question_Changed(object sender, TextChangedEventArgs e)
     {
         if (Prompt != null) Prompt.Visibility = Show(FocusQuestion.Text.Length == 0);
-        if (Generate != null && _request == null) Generate.Content = string.IsNullOrWhiteSpace(FocusQuestion.Text) ? "中文讲解" : "讲解问题";
+        if (Generate != null && _request == null && _waitingLesson == null) Generate.Content = string.IsNullOrWhiteSpace(FocusQuestion.Text) ? "中文讲解" : "讲解问题";
     }
 
     private void AskNode_Click(object sender, RoutedEventArgs e)
@@ -33,6 +35,12 @@ public partial class MethodWorkspace
     private void Generate_Click(object sender, RoutedEventArgs e)
     {
         if (_request != null) { CancelModel(); return; }
+        if (_waitingLesson != null)
+        {
+            ApplyReply(_waitingLesson);
+            ResetSend();
+            return;
+        }
         if (!Ready || !OnlineEnabled || Guide == null || _services == null || Ink.IsOpen) return;
         IncludeImage.IsChecked = false;
         IncludeImage.Visibility = Show(_original != null);
@@ -124,13 +132,14 @@ public partial class MethodWorkspace
             var reply = await _services.Assistant.Tutor.ExplainAsync(guide, question, options,
                 photo ? _original : null, request.Token);
             if (_request != request || !IsOpen || Guide != guide || request.IsCancellationRequested) return;
-            if (Ink.IsOpen && !Ink.Finish()) return;
             _lessons[GroupKey] = reply;
-            Lesson = reply;
-            Practice.IsChecked = false;
-            FocusQuestion.Clear();
-            ChangeLesson();
-            ServiceStatus.Text = $"模型生成 · {reply.Steps.Count(s => s.Source != null)}/{reply.Steps.Count} 步原句匹配，仍需核对解释。";
+            if (Ink.IsOpen || Memo.IsKeyboardFocusWithin || Attempt.IsKeyboardFocusWithin || Testing)
+            {
+                _waitingLesson = reply;
+                ServiceStatus.Text = "新讲解已就绪。写完后点“查看讲解”切换。";
+                return;
+            }
+            ApplyReply(reply);
         }
         catch (OperationCanceledException) { }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -156,19 +165,32 @@ public partial class MethodWorkspace
         }
     }
 
+    private void ApplyReply(MethodLesson reply)
+    {
+        _waitingLesson = null;
+        _voice.Stop();
+        Lesson = reply;
+        Practice.IsChecked = false;
+        FocusQuestion.Clear();
+        ChangeLesson();
+        ServiceStatus.Text = $"模型生成 · {reply.Steps.Count(s => s.Source != null)}/{reply.Steps.Count} 步原句匹配，仍需核对解释。";
+    }
+
     private void ResetSend()
     {
-        Generate.Content = string.IsNullOrWhiteSpace(FocusQuestion.Text) ? "中文讲解" : "讲解问题";
+        Generate.Content = _waitingLesson != null ? "查看讲解" :
+            string.IsNullOrWhiteSpace(FocusQuestion.Text) ? "中文讲解" : "讲解问题";
         FocusQuestion.IsEnabled = true;
     }
 
     private void CancelModel()
     {
+        _waitingLesson = null;
         var request = _request;
         _request = null;
+        ResetSend();
         if (request == null) return;
         request.Cancel();
         ServiceStatus.Text = "已停止，原有讲解与笔记仍可用。";
-        ResetSend();
     }
 }

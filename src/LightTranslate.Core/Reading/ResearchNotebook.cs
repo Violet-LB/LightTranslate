@@ -28,6 +28,7 @@ public sealed record NoteItem
     public byte[]? Image { get; init; }
     public HandwrittenPage? Ink { get; init; }
     public string? MethodSlot { get; init; }
+    public MethodArchive? GuideArchive { get; init; }
     public IReadOnlyList<NoteItem> Panels { get; init; } = [];
     public IReadOnlyList<CellCitation> Citations { get; init; } = [];
     public bool IsVisual => Image is not null || Panels.Count > 0;

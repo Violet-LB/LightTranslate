@@ -208,6 +208,17 @@ internal static partial class MethodChecks
             Click(g.IncludeImage, pump);
             Click(g.Send, pump);
             check(model.Calls == 3 && model.Received?.Length > 800 && g.Lesson?.WithImage == true, "明确附图后仅发送本图");
+            var waiting = model.Delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Click(g.Generate, pump);
+            Click(g.Send, pump);
+            Click(g.Pen, pump);
+            waiting.SetResult(TranslationResult.Paragraph(
+                """{"overview":"切换提示","steps":[{"title":"稍后查看","answer":"不要中断手写"}]}"""));
+            Wait(() => g.Generate.Content?.ToString() == "查看讲解", pump);
+            check(g.Ink.IsOpen && g.ActiveStep?.Title != "稍后查看", "模型回复就绪也不会中断正在进行的手写");
+            Click(g.Ink.Done, pump);
+            Click(g.Generate, pump);
+            check(g.ActiveStep?.Title == "稍后查看", "主动切换到已经返回的讲解");
             var pending = model.Delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
             Click(g.Generate, pump);
             Click(g.Send, pump);
@@ -230,8 +241,12 @@ internal static partial class MethodChecks
             var id = g.SavedNotebook!.Id;
             Click(g.Back, pump);
             check(!g.IsOpen && library.Load(id).Notebook!.Items.Any(i => i.Ink != null), "关掉论文导读后独立笔记可读");
+            var lastCalls = model.Calls;
             Click(w.MethodButton, pump);
             Wait(() => g.Ready, pump);
+            check(g.Lesson?.Generated == true && g.ActiveStep?.Title.Contains("合成一份") == true &&
+                g.Memo.Text.Contains("量纲") && g.PenTitle.Text == "继续手写" && model.Calls == lastCalls,
+                "重新比对来源并回到有手写的上次讲解，不再请求模型");
             check(g.SavedNotebook?.Id == id && g.Notes!.Items.Any(i => i.Body.Contains("量纲")), "重开同一篇论文接续原来的独立笔记");
             Click(g.Back, pump);
             check(library.List().Count(i => i.IsNotebook) == before + 1, "反复打开不新增笔记副本");

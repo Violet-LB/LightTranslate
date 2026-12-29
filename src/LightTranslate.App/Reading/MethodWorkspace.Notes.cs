@@ -82,7 +82,7 @@ public partial class MethodWorkspace
     private void CommitMemo()
     {
         if (Guide == null || _book == null) return;
-        if (_book.Write(Guide, WritingStep, Memo.Text, _ink, SheetImage())) Changed();
+        if (_book.Write(Guide, WritingStep, Memo.Text, _ink, SheetImage(), Lesson)) Changed();
     }
 
     private void Changed()

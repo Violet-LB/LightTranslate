@@ -89,6 +89,30 @@ public sealed class MethodGuideTests
     }
 
     [Fact]
+    public void RestoringAGuideNeverReusesAnUnmatchedQuoteOrAChangedDiagramNode()
+    {
+        var original = Sample();
+        var figure = MethodGuide.Figures(original).First();
+        var node = new DiagramLabel(2, "encoder", new(.1, .2, .3, .1));
+        var guide = MethodGuide.Build(original, figure, [node]);
+        var source = guide.Sources.Single(s => s.BlockId == "block-8");
+        var lesson = new MethodLesson("提要", [new("编码", "输入？", "处理过程",
+            source, "our encoder", node)], Generated: true);
+        var archived = MethodArchive.Capture(lesson, "编码");
+        Assert.NotNull(archived.Restore(guide)!.Steps[0].Source);
+        var different = original with
+        {
+            Blocks = original.Blocks.Select(block => block.Id == source.BlockId
+                ? block with { Text = "This passage was revised." } : block).ToArray()
+        };
+        var current = MethodGuide.Build(different, figure, [node with { Text = "decoder" }]);
+        var step = archived.Restore(current)!.Steps[0];
+        Assert.Null(step.Source);
+        Assert.Empty(step.Quote);
+        Assert.Null(step.Label);
+    }
+
+    [Fact]
     public void PairsTwoColumnsIndependentlyAndDoesNotInventAnImage()
     {
         var layout = new DocumentLayout

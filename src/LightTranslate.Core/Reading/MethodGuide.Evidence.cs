@@ -213,7 +213,12 @@ public sealed partial class MethodGuide
     {
         var terms = DiagramLabel.Terms(label.Text);
         return Sources.Select(source => (source, matches: DiagramLabel.Score(source.Source, terms)))
-            .Where(x => x.matches > 0).OrderByDescending(x => x.matches).Take(3).Select(x => x.source).ToArray();
+            .Where(x => x.matches > 0)
+            .OrderByDescending(x => x.matches * 6 +
+                (x.source.Source.Contains(label.Text, StringComparison.OrdinalIgnoreCase) ? 7 : 0) +
+                (x.source.Kind is "图注" or "摘要" ? 0 : 5) +
+                (x.source.Section.Contains(label.Text, StringComparison.OrdinalIgnoreCase) ? 9 : 0))
+            .Take(3).Select(x => x.source).ToArray();
     }
 
     private static DiagramLabel? MatchLabel(IReadOnlyList<DiagramLabel> labels, string text) =>
