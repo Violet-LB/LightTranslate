@@ -109,8 +109,12 @@ internal static class ResearchWorkspaceChecks
             var manual = new ReadingGuideWindow(1);
             Display(manual);
             Settle();
-            check(manual.Rows.Children.Count == 7, "笔记帮助可离线打开");
+            check(manual.Rows.Children.Count == 9, "笔记帮助保留原有七项并增加图文手写和放大续写");
             Capture(manual,"handbook");
+            manual.Filter.Text = "对着图读懂方法";
+            check(manual.Rows.Children.Count == 1 && manual.Rows.Children[0] is Border, "可从笔记帮助搜索方法导读");
+            manual.Filter.Text = "图文手写";
+            check(manual.Rows.Children.Count == 1 && manual.Rows.Children[0] is Border, "可检索独立手写页说明");
             manual.Filter.Text = "Ctrl+Shift+J";
             check(manual.Rows.Children.Count == 1 && manual.Rows.Children[0] is Border, "跨章节查询连续取材快捷键");
             manual.Close();
