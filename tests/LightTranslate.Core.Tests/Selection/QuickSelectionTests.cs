@@ -81,6 +81,57 @@ public sealed class QuickSelectionTests
     }
 
     [Fact]
+    public void AConstrainedCardUsesTheEdgeThatCoversLessText()
+    {
+        var work = new ScreenRect(-1130, 0, 1130, 746);
+        var selection = new ScreenRect(-1040, 362, 726, 383);
+        var size = new ScreenSize(505, 370);
+        var point = SelectionPosition.Find(new(-1040, 745), size, work, selection, 10);
+        var window = new ScreenRect(point.X, point.Y, size.Width, size.Height);
+        Assert.True(work.Contains(window));
+        Assert.True(window.OverlapRatio(selection) < .03);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1.25, -1920)]
+    [InlineData(1.5, -2560)]
+    [InlineData(2.5, 0)]
+    public void FloatingActionStartsBelowThePointerAtEveryScale(double scale, double origin)
+    {
+        var work = new ScreenRect(origin, 0, 1160 * scale, 800 * scale);
+        var anchor = new ScreenPoint(work.CenterX, work.CenterY);
+        var size = new ScreenSize(352 * scale, 58 * scale);
+        var at = SelectionPosition.Find(anchor, size, work, null, 8 * scale, actionOffset: 54 * scale);
+        Assert.True(at.Y >= anchor.Y + 12 * scale);
+        Assert.InRange((anchor.X - at.X) / scale, 22, 86);
+    }
+
+    [Fact]
+    public void NegativeOriginAndScaledWorkAreasLeaveBothPointerAndSelectionAccessible()
+    {
+        foreach (var scale in new[] { 1, 1.25, 1.5, 2, 2.5 })
+        {
+            var work = new ScreenRect(-1280 * scale, -100 * scale, 1280 * scale, 768 * scale);
+            for (var x = 0; x <= 12; x++)
+                for (var y = 0; y <= 12; y++)
+                {
+                    var anchor = new ScreenPoint(work.Left + (10 + 105 * x) * scale, work.Top + (16 + 61 * y) * scale);
+                    var selection = new ScreenRect(anchor.X - 120 * scale, anchor.Y - 28 * scale, 148 * scale, 44 * scale);
+                    foreach (var bar in new[] { true, false })
+                    {
+                        var size = new ScreenSize((bar ? 355 : 404) * scale, (bar ? 58 : 306) * scale);
+                        var at = SelectionPosition.Find(anchor, size, work, selection, 8 * scale, bar ? 54 * scale : null);
+                        var window = new ScreenRect(at.X, at.Y, size.Width, size.Height);
+                        Assert.True(work.Contains(window));
+                        Assert.False(window.IntersectsWith(selection));
+                        Assert.False(window.Contains(new(anchor.X, anchor.Y, 0, 0), 3 * scale));
+                    }
+                }
+        }
+    }
+
+    [Fact]
     public void Collection_IsExplicitAndDoesNotDuplicateOrOverwrite()
     {
         var tray = new ExcerptTray();

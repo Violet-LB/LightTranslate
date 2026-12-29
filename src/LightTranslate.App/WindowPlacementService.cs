@@ -96,7 +96,8 @@ internal static class WindowPlacementService
         ScreenPoint anchor,
         ScreenSize? designSize = null,
         ScreenRect? avoidSelection = null,
-        bool avoidPointer = false)
+        bool avoidPointer = false,
+        double? actionOffset = null)
     {
         var target = new NativePoint(
             (int)Math.Round(anchor.X),
@@ -132,7 +133,7 @@ internal static class WindowPlacementService
             monitorInfo.Work.Right - monitorInfo.Work.Left,
             monitorInfo.Work.Bottom - monitorInfo.Work.Top);
         var position = avoidSelection is not null || avoidPointer
-            ? SelectionPosition.Find(anchor, pixelSize, workArea, avoidSelection, 8 * dpiX / 96d)
+            ? SelectionPosition.Find(anchor, pixelSize, workArea, avoidSelection, 8 * dpiX / 96d, actionOffset * dpiX / 96d)
             : WindowPlacementCalculator.PlaceNearAnchor(anchor, pixelSize, workArea);
 
         // WPF interprets Left/Top in DIPs using the window's current DPI

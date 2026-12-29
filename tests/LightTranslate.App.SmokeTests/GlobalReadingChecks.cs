@@ -65,6 +65,17 @@ internal static class GlobalReadingChecks
         }
         var work = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
         var desktop = new ScreenRect(work.X, work.Y, work.Width, work.Height);
+        var middle = new ScreenPoint(desktop.CenterX, desktop.CenterY);
+        popup.ShowActions(middle, null, "译英文", false, 9, true);
+        Settle();
+        var primaryAtNine = Bounds(popup.Primary);
+        check(Math.Abs(primaryAtNine.CenterX - middle.X) < 4 && primaryAtNine.Top > middle.Y,
+            "主操作在松手位置下方，无需横向追赶浮条");
+        popup.SetCount(10);
+        Settle();
+        check(Bounds(popup.Palette).Contains(Bounds(popup.OpenTray)) &&
+            Math.Abs(Bounds(popup.Primary).CenterX - primaryAtNine.CenterX) <= 1,
+            "摘录数进入两位数时末项完整、主操作不移动");
         foreach (var nearTop in new[] { true, false })
         {
             var pointer = nearTop ? new ScreenPoint(work.Left + 12, work.Top + 10) :

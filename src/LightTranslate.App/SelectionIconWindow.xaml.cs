@@ -76,7 +76,9 @@ public partial class SelectionIconWindow : Window
             Palette.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
             size = new ScreenSize(Math.Ceiling(Palette.DesiredSize.Width)+2, Math.Ceiling(Palette.DesiredSize.Height)+2);
         }
-        _physicalRect = WindowPlacementService.PlaceAndShow(this, anchor, size, bounds, avoidPointer: true);
+        var target = compact ? size.Width / 2 : Palette.Margin.Left + Palette.Padding.Left +
+            Palette.BorderThickness.Left + Primary.DesiredSize.Width / 2;
+        _physicalRect = WindowPlacementService.PlaceAndShow(this, anchor, size, bounds, avoidPointer: true, actionOffset: target);
         _hintBelow = _physicalRect.CenterY >= anchor.Y;
         _expiry.Stop();
         _expiry.Start();
