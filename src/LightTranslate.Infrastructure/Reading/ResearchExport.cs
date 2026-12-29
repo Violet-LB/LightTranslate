@@ -53,6 +53,13 @@ public static partial class NotebookExport
                     ? "$$" + item.Body + "$$" : item.Body;
                 yield return new(Format.Text, (item.Source.Length > 0 ? "我的笔记　" : "") + body);
             }
+            if (item.Ink is { Preview.Length: > 0 } ink)
+            {
+                using var codec = SKCodec.Create(new MemoryStream(ink.Preview, false));
+                if (codec == null || (long)codec.Info.Width * codec.Info.Height > 20_000_000)
+                    throw new InvalidDataException("手写笔记预览无法读取，已停止导出。");
+                yield return new(Format.Image, "手写笔记", ink.Preview, codec.Info.Width, codec.Info.Height);
+            }
         }
         // Word、飞书兼容稿、PDF 和 Markdown 共用文末证据页，不依赖私有协议或脚注域。
         var tables = book.Items.Where(x => x.Citations.Count > 0 && x.Table.Length > 0).ToArray();

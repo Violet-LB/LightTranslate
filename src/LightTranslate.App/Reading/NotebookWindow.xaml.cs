@@ -191,6 +191,7 @@ public partial class NotebookWindow : Window
             ItemTitle.Text = item.Title;
             HeadingHint.Visibility = Show(item.Title.Length == 0);
             Body.Text = item.Body;
+            ShowInk(item.Ink);
             Kind.Text = $"{Outline.SelectedIndex + 1:00}   /   {item.KindLabel}";
             Source.Text = item.Citation;
             Source.Visibility = Show(item.Citation.Length > 0);
@@ -696,8 +697,28 @@ public partial class NotebookWindow : Window
         finally { _busy = false; Export.IsEnabled = true; if (_dirty && !_library.Paused) await SaveAsync(true); }
     }
 
+    private void ShowInk(HandwrittenPage? ink)
+    {
+        InkPreview.Visibility = Show(ink != null);
+        InkThumbnail.Source = ink == null ? null : NoteThumbnail.Read(ink.Preview, 1250, 650);
+        Handwrite.Content = ink == null ? "手写" : "继续手写";
+    }
+
+    private void Ink_Click(object sender, RoutedEventArgs args)
+    {
+        args.Handled = true;
+        if (Current is not { } item || _busy) return;
+        if (!DrawingPad.Begin(item.Summary, item.Ink, ink =>
+        {
+            if (Current is not { } target || target.Id != item.Id) throw new InvalidOperationException();
+            Replace(target with { Ink = ink });
+            ShowInk(ink);
+        })) Message.Text = "笔迹暂时无法编辑，已有图片仍保留在笔记里。";
+    }
+
     private void KeyPressed(object sender, KeyEventArgs args)
     {
+        if (DrawingPad.IsOpen) { DrawingPad.HandleKey(args); return; }
         if (PictureDetail.IsOpen && !(args.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control))
         { PictureDetail.HandleKey(args); return; }
         if (args.Key == Key.F1) { args.Handled = true; ReadingGuideWindow.Open(this,1); return; }
@@ -724,6 +745,7 @@ public partial class NotebookWindow : Window
 
     internal bool ConfirmClose()
     {
+        if (!DrawingPad.Finish()) return false;
         if (_busy) { Message.Text = "导出完成后即可关闭。"; return false; }
         try
         {

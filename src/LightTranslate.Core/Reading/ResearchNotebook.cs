@@ -4,6 +4,9 @@ namespace LightTranslate.Core.Reading;
 
 public enum NoteElement { Section, Subheading, Text, Formula, Table, Excerpt, Figure, Comparison }
 
+/// <summary>笔迹用于在轻译内继续编辑，白底图片用于独立阅读与跨应用导出。</summary>
+public sealed record HandwrittenPage(byte[] Strokes, byte[] Preview);
+
 /// <summary>收录时冻结原图、原译文和来源。之后修改整理稿不会回写论文或使出处漂移。</summary>
 public sealed record NoteItem
 {
@@ -23,6 +26,8 @@ public sealed record NoteItem
     public Geometry.ScreenRect? OriginBounds { get; init; }
     public AnnotationKind? OriginKind { get; init; }
     public byte[]? Image { get; init; }
+    public HandwrittenPage? Ink { get; init; }
+    public string? MethodSlot { get; init; }
     public IReadOnlyList<NoteItem> Panels { get; init; } = [];
     public IReadOnlyList<CellCitation> Citations { get; init; } = [];
     public bool IsVisual => Image is not null || Panels.Count > 0;
@@ -37,9 +42,9 @@ public sealed record NoteItem
     public string Summary => !string.IsNullOrWhiteSpace(Title) ? Title :
         ReadingGuide.Snippet(FirstText(Body, Quote, Table, KindLabel), length: 52);
     public string Citation => string.Join("　", new[] { Source, Locator }.Where(s => s.Length > 0));
-    public bool HasContent => IsVisual || FirstText(Body, Title, Quote, Translation, Table, Context, Source).Length > 0;
+    public bool HasContent => Ink != null || IsVisual || FirstText(Body, Title, Quote, Translation, Table, Context, Source).Length > 0;
     public override string ToString() => Summary;
-    public string SearchText => $"{Title} {Body} {Quote} {Translation} {Context} {Table} {Citation} " +
+    public string SearchText => $"{(Ink == null ? "" : "手写笔记 ")}{Title} {Body} {Quote} {Translation} {Context} {Table} {Citation} " +
         string.Join(" ", Panels.Select(p => p.SearchText)) + " " +
         string.Join(" ", Citations.Select(c => c.Mark + " " + c.Material.SearchText));
 

@@ -233,6 +233,8 @@
                                 </StackPanel>
                             </StackPanel>
                             <DockPanel Margin="0,5,0,0">
+                                <Button x:Name="Handwrite" DockPanel.Dock="Right" Content="手写" Style="{StaticResource Small}" Click="Ink_Click"
+                                        ToolTip="在本条笔记下手写推导、箭头或草图" Foreground="{DynamicResource ReaderAccent}"/>
                                 <Button x:Name="WritingPrompt" Style="{StaticResource Small}" DockPanel.Dock="Right" Click="Template_Click" Content="插入研读提纲"/>
                                 <TextBlock x:Name="BodyLabel" Text="我的笔记" Style="{StaticResource Quiet}" VerticalAlignment="Center"/>
                             </DockPanel>
@@ -241,6 +243,10 @@
                                          MaxLength="64000" TextChanged="ContentChanged" Padding="1,5" AutomationProperties.Name="研究笔记正文" />
                                 <TextBlock x:Name="BodyHint" Style="{StaticResource Quiet}" Margin="2,7,0,0" FontSize="14" IsHitTestVisible="False"/>
                             </Grid>
+                            <Border x:Name="InkPreview" Padding="6" Background="White" Margin="0,7" Visibility="Collapsed"
+                                    Cursor="Hand" ToolTip="继续手写" MouseLeftButtonDown="Ink_Click">
+                                <Image x:Name="InkThumbnail" Stretch="Uniform" MaxHeight="245" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
                             <StackPanel x:Name="Formula" Margin="0,16,0,6">
                                 <TextBlock Style="{StaticResource Quiet}" Text="公式预览" Margin="0,0,0,7"/>
                                 <local:MathTextView x:Name="Rendered" Role="Translation" />
@@ -366,6 +372,7 @@
                 </DockPanel>
             </Border>
         </Grid>
+        <local:HandwritingPad x:Name="DrawingPad" Panel.ZIndex="10"/>
         <local:PictureViewer x:Name="PictureDetail" Panel.ZIndex="9"/>
     </Grid>
 </Window>

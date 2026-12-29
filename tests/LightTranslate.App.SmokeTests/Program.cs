@@ -65,6 +65,12 @@ internal static class Program
                 app.Shutdown();
                 return 0;
             }
+            if (args.Contains("--methods-only"))
+            {
+                MethodChecks.Run(Check, Pump, ApplyTheme);
+                Console.WriteLine($"方法与手写笔记：{_checks} 项检查通过。");
+                return 0;
+            }
             if (args.Contains("--word-positions"))
             {
                 PaperWordChecks.Run(Check,Pump,ApplyTheme);
@@ -92,6 +98,7 @@ internal static class Program
                 ReadingWorkspaceChecks.Run(Check, Pump, ApplyTheme);
                 MarginChecks.Run(Check,Pump,ApplyTheme,false);
                 SelectionChecks.Run(Check,Pump,ApplyTheme);
+                MethodChecks.Run(Check, Pump, ApplyTheme);
             }
             if (!args.Contains("--workspace-only")) GlobalReadingChecks.Run(Check, Pump, ApplyTheme);
             Console.WriteLine($"科研阅读窗口回归：{_checks} 项检查通过；未调用外部 API、未注册全局钩子。");
