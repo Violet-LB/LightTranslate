@@ -201,7 +201,8 @@ try {
     $tesseractModel = Join-Path $publishDirectory 'tessdata\eng.traineddata'
     $thirdPartyNotices = Join-Path $publishDirectory 'THIRD_PARTY_NOTICES.md'
     $readingSample = Join-Path $publishDirectory 'examples\Recall-example.pdf'
-    foreach ($requiredFile in @($publishedExecutable, $tesseractModel, $thirdPartyNotices, $readingSample)) {
+    $methodSample = Join-Path $publishDirectory 'examples\Method-example.pdf'
+    foreach ($requiredFile in @($publishedExecutable, $tesseractModel, $thirdPartyNotices, $readingSample, $methodSample)) {
         if (-not (Test-Path -LiteralPath $requiredFile)) {
             throw "Required published file is missing: $requiredFile"
         }

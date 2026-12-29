@@ -5,7 +5,7 @@
 
 # 轻译 · LightTranslate
 
-**[下载轻译 2.4.5 · Windows x64](https://github.com/Violet-LB/LightTranslate/releases/download/v2.4.5/LightTranslate-Setup-2.4.5-x64.exe)**　·　[38 秒演示视频 · 1080p](https://github.com/Violet-LB/LightTranslate/raw/refs/heads/main/docs/media/lighttranslate.mp4)　·　[版本说明与文件校验](https://github.com/Violet-LB/LightTranslate/releases/tag/v2.4.5)
+**[下载轻译 2.5.0 · Windows x64](https://github.com/Violet-LB/LightTranslate/releases/download/v2.5.0/LightTranslate-Setup-2.5.0-x64.exe)**　·　[38 秒演示视频 · 1080p](https://github.com/Violet-LB/LightTranslate/raw/refs/heads/main/docs/media/lighttranslate.mp4)　·　[版本说明与文件校验](https://github.com/Violet-LB/LightTranslate/releases/tag/v2.5.0)
 
 轻译是一款 Windows 桌面翻译工具。在网页里读英文，在邮件里写回复，或在 PDF 里查术语，**译文就在选中的文字旁边**。不用复制粘贴，也不用在原窗口和翻译网站之间来回切换。
 

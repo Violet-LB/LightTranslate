@@ -60,7 +60,7 @@
     <Authors>LightTranslate</Authors>
     <Description>轻译 · 双语研读、划词翻译与本地 OCR</Description>
     <!-- 版本号唯一真源：发布脚本与安装器都从这里读取。 -->
-    <VersionPrefix>2.4.5</VersionPrefix>
+    <VersionPrefix>2.5.0</VersionPrefix>
     <ApplicationIcon>Assets\LightTranslate.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
