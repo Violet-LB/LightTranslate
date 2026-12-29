@@ -10,7 +10,7 @@ using LightTranslate.Core.Translation;
 
 namespace LightTranslate.Infrastructure.Translation;
 
-public sealed class OpenAiCompatibleTranslationService : ITranslationService
+public sealed partial class OpenAiCompatibleTranslationService : ITranslationService, IFigureCompletion
 {
     private readonly HttpClient _httpClient;
 

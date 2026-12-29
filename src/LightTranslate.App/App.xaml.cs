@@ -321,7 +321,8 @@ public partial class App : System.Windows.Application
             window = new ReadingWindow(new ReadingServices(
                 new DocumentTranslator(_readers.Readers, _translationService, BuildTranslationOptions),
                 _readers.PageRenderer, _documentExportService,
-                new ReadingAssistant(_translationService, BuildTranslationOptions, BuildReviewOptions),
+                new ReadingAssistant(_translationService, BuildTranslationOptions, BuildReviewOptions,
+                    () => _snapshot.CreateTranslationOptions(forLatex: true)),
                 BuildTranslationOptions, () => _snapshot.Settings, () => _vocabularyBook.Count,
                 LaunchReadingTool, _localOnly,
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

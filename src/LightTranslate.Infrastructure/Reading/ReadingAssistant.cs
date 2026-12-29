@@ -16,8 +16,9 @@ public sealed record ReadingAnswer(string Question, string Answer, string Quote)
 /// <summary>仅发送当前选中的一个段落与问题。引句须完整匹配本地原文才可标记出处。</summary>
 public sealed class ReadingAssistant(
     ITranslationService service, Func<TranslationServiceOptions> getOptions,
-    Func<TranslationServiceOptions>? reviewOptions = null)
+    Func<TranslationServiceOptions>? reviewOptions = null, Func<TranslationServiceOptions>? imageOptions = null)
 {
+    public MethodTutor Tutor { get; } = new(service, getOptions, imageOptions);
     public TranslationServiceOptions Reviewer => (reviewOptions ?? getOptions)();
 
     public Task<RevisionCandidate> ReviewAsync(DocumentBlock block,

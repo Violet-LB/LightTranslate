@@ -90,6 +90,32 @@ public static class ChatCompletionRequestFactory
         return JsonSerializer.Serialize(request);
     }
 
+    internal static string CreateFigureJson(string text, byte[] png, TranslationServiceOptions options)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.SystemPromptOverride);
+        var request = new Dictionary<string, object?>
+        {
+            ["model"] = options.Model,
+            ["messages"] = new object[]
+            {
+                new { role = "system", content = options.SystemPromptOverride },
+                new
+                {
+                    role = "user",
+                    content = new object[]
+                    {
+                        new { type = "text", text },
+                        new { type = "image_url", image_url = new { url = "data:image/png;base64," + Convert.ToBase64String(png) } }
+                    }
+                }
+            },
+            ["stream"] = false,
+            ["temperature"] = options.Temperature
+        };
+        ApplyOptionalParameters(request, options);
+        return JsonSerializer.Serialize(request);
+    }
+
     public static string CreateMathRepairJson(
         string source,
         string translation,
