@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using LightTranslate.Core.Ocr;
+using LightTranslate.Core.Reading;
 using Tesseract;
 
 namespace LightTranslate.Infrastructure.Ocr;
@@ -163,6 +164,33 @@ public sealed class TesseractOcrEngine : IOcrEngine, IDisposable
         {
             _gate.Release();
         }
+    }
+
+    // 仅在图中缺少可选文字时调用。采用独立实例，避免大图识别阻塞用户的全局框选。
+    public static DiagramLabel[] ReadDiagramLabels(byte[] png, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (png.Length is 0 or > 12 * 1024 * 1024) return [];
+        using var reader = new TesseractOcrEngine(Path.Combine(AppContext.BaseDirectory, "tessdata"));
+        if (reader._engine == null) return [];
+        using var pix = Pix.LoadFromMemory(png);
+        using var page = reader._engine.Process(pix, PageSegMode.SparseText);
+        using var iterator = page.GetIterator();
+        var found = new List<DiagramLabel>();
+        const PageIteratorLevel level = PageIteratorLevel.TextLine;
+        iterator.Begin();
+        do
+        {
+            token.ThrowIfCancellationRequested();
+            if (iterator.GetConfidence(level) < 55 || !iterator.TryGetBoundingBox(level, out var area)) continue;
+            var text = iterator.GetText(level)?.Trim();
+            if (string.IsNullOrEmpty(text) || text.Length > 88 || text.Count(char.IsAsciiLetter) < 2) continue;
+            var rect = new Core.Geometry.ScreenRect(area.X1 / (double)pix.Width, area.Y1 / (double)pix.Height,
+                area.Width / (double)pix.Width, area.Height / (double)pix.Height);
+            found.Add(new(0, text, rect, true));
+        }
+        while (found.Count < 160 && iterator.Next(level));
+        return DiagramLabel.Renumber(found);
     }
 
     public void Dispose()

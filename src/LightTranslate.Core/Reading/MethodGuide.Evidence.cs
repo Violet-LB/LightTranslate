@@ -89,7 +89,8 @@ public sealed partial class MethodGuide
                     DiagramLabel.Score(g.First().ChapterTitle, captionKeys) * 7 +
                     g.Max(c => DiagramLabel.Score(c.Anchor.Section, keys)) * 2
             }).OrderByDescending(g => g.Rank).ToArray();
-        var primary = chapterRanks.FirstOrDefault()?.Chapter;
+        // 无图时没有指定要解释的章节，需跨节寻找输入、主要推导与结果。
+        var primary = figure == null ? null : chapterRanks.FirstOrDefault()?.Chapter;
         var methodText = primary == null ? candidates : candidates.Where(c => c.Chapter == primary).ToList();
 
         var passages = new List<MethodPassage>();

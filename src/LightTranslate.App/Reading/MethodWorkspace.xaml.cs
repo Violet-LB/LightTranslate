@@ -7,6 +7,7 @@ using LightTranslate.Core.Documents;
 using LightTranslate.Core.Geometry;
 using LightTranslate.Core.Reading;
 using LightTranslate.Infrastructure.Documents;
+using LightTranslate.Infrastructure.Ocr;
 using LightTranslate.Infrastructure.Reading;
 using Button = System.Windows.Controls.Button;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -233,6 +234,20 @@ public partial class MethodWorkspace : UserControl
                 {
                     // 重编码可见像素，避免上传附带文件元数据或手写层的容器。
                     png = await Task.Run(() => MethodRoadmap.Png(bitmap), token);
+                    if (labels.Length < 2)
+                    {
+                        try
+                        {
+                            var recognized = await Task.Run(() => TesseractOcrEngine.ReadDiagramLabels(png, token), token);
+                            if (recognized.Length > labels.Length) labels = recognized;
+                        }
+                        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+                        {
+                            // 识别失败仍保留原图，用户可以继续核对图注。
+                        }
+                        warning = labels.Any(l => l.FromOcr) ? "部分图中文字来自本机英文 OCR，请核对。" :
+                            "图中可定位文字很少，可按图注和正文对照。";
+                    }
                 }
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))

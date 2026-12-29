@@ -24,6 +24,9 @@ internal static partial class MethodChecks
             theme(false);
             Handwriting(library, check, pump);
             Guide(library, check, pump, theme);
+            WithoutFigure(library, check, pump);
+            if (Environment.GetEnvironmentVariable("LIGHTTRANSLATE_GUIDE_TEST_PATH") is { Length: > 0 } path)
+                Paper(library, check, pump, path);
         }
         finally
         {

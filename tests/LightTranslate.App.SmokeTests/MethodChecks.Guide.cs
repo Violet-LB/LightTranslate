@@ -119,6 +119,14 @@ internal static partial class MethodChecks
                 model.Calls == 0 && g.Lesson?.Generated == false, "打开导读直接展示实际方法图和本地原句");
             check(g.Figures.Items.Count == 2 && g.Lesson!.Steps.Count > 4, "正文路线与图文路线均可用");
             ReadingWorkspaceChecks.Capture(w, "method-local");
+            if (Environment.GetEnvironmentVariable("LIGHTTRANSLATE_GUIDE_OCR") == "1")
+            {
+                var pixels = MethodRoadmap.Png((System.Windows.Media.Imaging.BitmapSource)g.Diagram.Artwork.Source);
+                var recognized = LightTranslate.Infrastructure.Ocr.TesseractOcrEngine.ReadDiagramLabels(pixels, default);
+                Console.WriteLine("raster labels=" + recognized.Length);
+                check(recognized.Any(l => l.Text.Contains("index", StringComparison.OrdinalIgnoreCase)) &&
+                    recognized.All(l => l.FromOcr), "图内没有文字层时本机 OCR 返回带来源和位置的文字");
+            }
             var dense = g.Guide.Labels.First(l => l.Text == "Dense index");
             var box = g.Diagram.Viewport.Bounds;
             var center = new Point(box.Left + dense.Box.CenterX * box.Width, box.Top + dense.Box.CenterY * box.Height);
