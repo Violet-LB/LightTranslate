@@ -59,7 +59,23 @@ internal static partial class MethodChecks
             var g = w.Methods;
             check(g.Ready && g.Lesson is { Teaching: true } && g.Lesson.Steps.All(s => s.Source != null) &&
                 model.Calls == 0, "安装包自带示例可离线串讲，每步都能找到对应原句");
+            var showcase = Environment.GetEnvironmentVariable("LIGHTTRANSLATE_TEACHING_FRAMES") == "1";
+            void Frame(string name)
+            {
+                if (!showcase) return;
+                pump();
+                w.UpdateLayout();
+                pump();
+                ReadingWorkspaceChecks.Capture(w, "teaching-" + name);
+            }
+            Frame("question");
+            if (showcase)
+            {
+                g.Go(1);
+                Frame("parallel");
+            }
             g.Go(2);
+            Frame("fusion");
             g.Memo.Text = "两个检索器的分数不在同一尺度上，不能直接相加。名次融合先决定读哪些段落，重排再决定先读哪一段。";
             Wait(() => g.SavedNotebook != null && g.SaveStatus.Text.Contains("已存入"), pump);
             w.UpdateLayout();
@@ -67,9 +83,32 @@ internal static partial class MethodChecks
             ReadingWorkspaceChecks.Capture(w, "method-teaching");
             Click(g.Pen, pump);
             DrawExample(g.Ink);
+            if (showcase)
+            {
+                var strokes = g.Ink.Paper.Strokes.ToArray();
+                g.Ink.Paper.Strokes.Clear();
+                Frame("stroke0");
+                foreach (var stroke in strokes)
+                {
+                    g.Ink.Paper.Strokes.Add(stroke);
+                    Frame("stroke" + g.Ink.Paper.Strokes.Count);
+                }
+            }
             pump();
             ReadingWorkspaceChecks.Capture(w, "method-teaching-ink");
             Click(g.Ink.Done, pump);
+            if (showcase)
+            {
+                Click(g.Practice, pump);
+                Frame("practice");
+                g.Attempt.Text = "两个榜单的分数不能直接比较。我会先把名次变成贡献值，再把两路贡献相加。";
+                Frame("attempt");
+                Click(g.Reveal, pump);
+                Frame("answer");
+                Click(g.Practice, pump);
+                g.Go(5);
+                Frame("talk");
+            }
             g.Go(4);
             g.Memo.Text = "两条检索路径都没找到的相关段落，重排器无法补回来。要分别比较召回率和排序质量。";
             var file = Path.Combine(Output, "method-example.feishu.docx");
@@ -85,6 +124,16 @@ internal static partial class MethodChecks
             var detached = System.Windows.Application.Current.Windows.OfType<NotebookWindow>().Single(n => n.IsVisible);
             try
             {
+                if (showcase)
+                {
+                    detached.Width = 1450;
+                    detached.Height = 870;
+                    detached.GoTo(detached.Book.Items.First(i => i.Ink != null).Id);
+                    pump();
+                    detached.UpdateLayout();
+                    pump();
+                    ReadingWorkspaceChecks.Capture(detached, "teaching-notebook");
+                }
                 check(detached.Book.Items.Any(i => i.Ink != null) && detached.Book.Items.Any(i => i.Image != null) &&
                     detached.Book.Items.Any(i => i.Body.Contains("不在同一尺度")), "从导读整理到独立笔记后图文笔迹完整");
             }
