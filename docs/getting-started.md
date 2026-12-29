@@ -2,7 +2,7 @@
 
 ## Windows 安装
 
-适用于 Windows 10 1809 及以上版本的 x64 系统。请在 [2.4.4 发行页](https://github.com/Violet-LB/LightTranslate/releases/tag/v2.4.4) 下载安装程序及同名 SHA-256 文件。安装程序未做代码签名，核对文件哈希后再运行。程序自带 .NET 桌面运行时，不需要单独安装 SDK。
+适用于 Windows 10 1809 及以上版本的 x64 系统。请在 [2.4.5 发行页](https://github.com/Violet-LB/LightTranslate/releases/tag/v2.4.5) 下载安装程序及同名 SHA-256 文件。安装程序未做代码签名，核对文件哈希后再运行。程序自带 .NET 桌面运行时，不需要单独安装 SDK。
 
 升级前先保存笔记并从托盘退出旧版。请保留 PDF 原件。首次使用可查看[配置说明](configuration.md)，或按 F1 打开应用内手册。
 
