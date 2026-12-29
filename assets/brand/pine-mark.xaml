@@ -1,0 +1,19 @@
+<!-- 轻译 · 松间。24 单位的方形画布让各尺寸托盘图标共用同一份源文件。 -->
+<DrawingGroup xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <GeometryDrawing Brush="Transparent" Geometry="M0 0H24V24H0Z" />
+    <GeometryDrawing Geometry="M7.25 .4H16.75 Q23.6 .4 23.6 7.25 V16.75 Q23.6 23.6 16.75 23.6 H7.25 Q.4 23.6 .4 16.75 V7.25 Q.4 .4 7.25 .4Z">
+        <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0.15,0" EndPoint="0.88,1">
+                <GradientStop Color="#238665" Offset="0" />
+                <GradientStop Color="#11604D" Offset=".55" />
+                <GradientStop Color="#064538" Offset="1" />
+            </LinearGradientBrush>
+        </GeometryDrawing.Brush>
+    </GeometryDrawing>
+    <GeometryDrawing Brush="#FFC580">
+        <GeometryDrawing.Geometry><EllipseGeometry Center="10.5,6.4" RadiusX="2.25" RadiusY="2.25" /></GeometryDrawing.Geometry>
+    </GeometryDrawing>
+    <!-- 留白描出远峰与翻开的内页。 -->
+    <GeometryDrawing Brush="#FFFBEC" Geometry="M3.8 7.2Q9.3 7.8 11.55 13.7Q13.6 6.7 20.2 5.5L20.2 11.35Q14.6 12.4 11.55 17.1Q8.65 13 3.8 12.1Z" />
+    <GeometryDrawing Brush="#A9E4CB" Geometry="M3.8 13.7Q8.6 14.3 11.55 18.65Q14.55 14 20.2 13V16.1Q15.7 16.5 11.55 20Q8.05 17.15 3.8 16.75Z" />
+</DrawingGroup>

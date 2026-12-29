@@ -1,0 +1,9 @@
+<!-- 双页与书签。所有尺寸共用 24 单位的矢量画布。 -->
+<DrawingGroup xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <GeometryDrawing Brush="Transparent" Geometry="M0 0 H24 V24 H0 Z"/>
+    <GeometryDrawing Brush="#1D3754" Geometry="M5 0.7 H19.2 Q23.3 0.7 23.3 4.9 V19.2 Q23.3 23.3 19.2 23.3 H4.8 Q0.7 23.3 0.7 19.2 V4.9 Q0.7 0.7 5 0.7Z"/>
+    <GeometryDrawing Brush="#FDF9EC" Geometry="M4 6.1 Q8.4 5.5 11.35 8.15 V19 Q8.6 16.7 4 17Z"/>
+    <GeometryDrawing Brush="#FFFDF5" Geometry="M12.65 8.15 Q15.5 5.5 20 6.1 V17 Q15.45 16.7 12.65 19Z"/>
+    <GeometryDrawing Brush="#D8E0E9" Geometry="M4 14.6 L11.35 18.1 V19 Q8.6 16.7 4 17Z M12.65 18.1 L20 14.6 V17 Q15.45 16.7 12.65 19Z"/>
+    <GeometryDrawing Brush="#EC6644" Geometry="M15 0.7 H18.55 V12.9 L16.78 11.35 L15 12.9Z"/>
+</DrawingGroup>
