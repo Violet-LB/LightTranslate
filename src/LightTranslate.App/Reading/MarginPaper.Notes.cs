@@ -3,7 +3,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using LightTranslate.Core.Reading;
 using LightTranslate.Core.Text;
 using LightTranslate.Core.Translation;
@@ -15,9 +14,8 @@ namespace LightTranslate.App;
 public partial class MarginPaper
 {
     private static readonly NoteThumbnail PreviewImages = new();
-    private readonly DispatcherTimer _noteMathDelay = new() { Interval = TimeSpan.FromMilliseconds(190) };
-    internal event Action<MarginColor>? MarkSelection;
-    internal event Action<MarginColor>? MarkPending;
+    internal event Action<MarginColor, bool>? MarkSelection;
+    internal event Action<MarginColor, bool>? MarkPending;
     private int _noteCount;
 
     internal void SetNoteCount(int count)
@@ -31,17 +29,11 @@ public partial class MarginPaper
     private void ConnectMarkup()
     {
         NoteTools.Attach(Comment);
-        _noteMathDelay.Tick += (_, _) =>
-        {
-            _noteMathDelay.Stop();
-            var text = Comment.Text;
-            NoteMath.Text = MathTextParser.ParseForDisplay(text).Any(p => p.Kind != MathTextKind.Text) ? text : "";
-            MathPanel.Visibility = Show(NoteMath.Text.Length > 0);
-        };
+        NoteTools.AttachPreview(Comment, NoteMath, MathPanel);
         foreach (var palette in new[] { QuickMarks, PendingMarks })
             foreach (var color in Enum.GetValues<MarginColor>().Skip(1))
             {
-                var name = "标记为" + MarginMarkup.Label(color) + "并保留选文";
+                var name = MarginMarkup.Label(color) + "高亮并保留选文，按住 Shift 只画下划线";
                 var b = new Button
                 {
                     Style = (Style)FindResource("ToolIcon"),
@@ -62,20 +54,12 @@ public partial class MarginPaper
                 {
                     _clickDelay.Stop();
                     if (_busy) return;
-                    if (palette == PendingMarks) MarkPending?.Invoke(color);
-                    else if (TextSelection != null) MarkSelection?.Invoke(color);
+                    var underline = System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift);
+                    if (palette == PendingMarks) MarkPending?.Invoke(color, underline);
+                    else if (TextSelection != null) MarkSelection?.Invoke(color, underline);
                 };
                 palette.Children.Add(b);
             }
-    }
-
-    private void ScheduleNoteMath()
-    {
-        _noteMathDelay.Stop();
-        Prompt.Visibility = Show(Comment.Text.Length == 0);
-        NoteMath.Text = "";
-        MathPanel.Visibility = Visibility.Collapsed;
-        if (Comment.Text.IndexOfAny(['$', '\\']) >= 0) _noteMathDelay.Start();
     }
 
     private static Color AccentFor(MarginPassage item, bool active) =>
@@ -85,6 +69,8 @@ public partial class MarginPaper
     private void ShowMarkup(MarginPassage item)
     {
         NoteTools.Display(item.Key, item.Markup);
+        Underline.Visibility = Show(item.Saved && item.TextLines is { Count: > 0 });
+        LineAction.Text = item.Markup?.UnderlineOnly == true ? "恢复高亮" : "只画下划线";
         FormulaSource.Visibility = Show(item.Picture == null && !item.Graphic && (!item.Area || item.Saved) &&
             (MathOutputQuality.HasFormattedMath(item.Source) || MathOutputQuality.HasUnformattedMath(item.Source) ||
                 item.Target.Length > 0 && (MathOutputQuality.HasUnformattedMath(item.Target) ||

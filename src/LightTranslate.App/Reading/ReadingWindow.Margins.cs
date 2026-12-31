@@ -487,6 +487,13 @@ public partial class ReadingWindow
             case "Next": MarginPage(Margins.CurrentPage+1); break;
             case "Nav": _marginNav=!_marginNav; ApplyPanels(); break;
             case "Notes": ShowNoteIndex(); break;
+            case "Underline":
+                if (SelectedRegion is { TextLines.Count: > 0 } annotation)
+                {
+                    var mark = annotation.Markup ?? new MarginMarkup();
+                    Margins.NoteTools.Change(mark with { UnderlineOnly = !mark.UnderlineOnly });
+                }
+                break;
             case "AttachSelection": TryPasteSelection(false); break;
             case "FormulaSource":
                 if (Margins.SourceRegion() is not { } original)

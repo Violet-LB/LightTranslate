@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LightTranslate.Core.Reading;
 using LightTranslate.Core.Documents;
 using LightTranslate.Infrastructure.Storage;
@@ -50,6 +51,10 @@ public sealed partial record LibraryItem(Guid Id, string Title, string Type, str
 
 public sealed record StudyData(ReadingSnapshot? Paper, ResearchNotebook? Notebook)
 {
+    // 仅在落盘时使用。2.5 必须看到 Notebook 为空并拒绝打开，不能把不认识的笔迹静默删掉。
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal ResearchNotebook? IllustratedNotebook { get; init; }
+
     public string? MethodSource { get; init; }
     public IReadOnlyDictionary<string, string> Drafts { get; init; } = new Dictionary<string,string>();
     public Guid? ActiveImage { get; init; }
@@ -159,12 +164,43 @@ public sealed partial class StudyLibrary(string root)
             var revision = item.Versions.FirstOrDefault(v => version is null || v.Stamp == version)
                 ?? throw new InvalidDataException("此版本已变化，请刷新文献库。");
             var data = Read<StudyData>(VersionPath(id, revision.Slot));
+            if (data.IllustratedNotebook is { } illustrated)
+            {
+                if (!item.IsNotebook || data.Paper != null || data.Notebook != null)
+                    throw new InvalidDataException("笔记版本不一致，请尝试较早版本。");
+                data = data with { Notebook = illustrated, IllustratedNotebook = null };
+            }
             if (data.Paper is { } doc && !item.IsNotebook && !data.Drafts.Keys.Except(doc.Layout.Blocks.Select(b => b.Id)).Any() &&
                 ReadingFile.IsValid(doc)) return version is null && item.Progress is { } view ? view.Apply(data) : data;
-            if (data.Notebook is { } pad && item.IsNotebook && pad.Items.DistinctBy(x => x.Id).Count() == pad.Items.Count &&
-                pad.Items.All(n => n.Markup?.IsValid() != false)) return data;
+            if (data.Notebook is { } pad && item.IsNotebook && ValidNotebook(pad, out _)) return data;
             throw new InvalidDataException("存档内容不完整，请尝试较早版本。");
         }
+    }
+
+    private static bool ValidNotebook(ResearchNotebook pad, out bool illustrated)
+    {
+        illustrated = false;
+        if (pad.Items == null || pad.Items.Any(n => n == null) ||
+            pad.Items.DistinctBy(n => n.Id).Count() != pad.Items.Count) return false;
+        var pending = new Stack<NoteItem>(pad.Items);
+        var seen = new HashSet<NoteItem>(ReferenceEqualityComparer.Instance);
+        while (pending.TryPop(out var item))
+        {
+            if (item == null || item.Panels == null || item.Citations == null) return false;
+            if (!seen.Add(item)) continue;
+            if (item.Markup is { } markup)
+            {
+                if (!markup.IsValid()) return false;
+                illustrated |= !markup.IsEmpty;
+            }
+            foreach (var panel in item.Panels) pending.Push(panel);
+            foreach (var citation in item.Citations)
+            {
+                if (citation?.Material == null) return false;
+                pending.Push(citation.Material);
+            }
+        }
+        return true;
     }
 
     public LibraryItem Update(Guid id, Func<LibraryItem, LibraryItem> transform)
@@ -187,9 +223,9 @@ public sealed partial class StudyLibrary(string root)
             var now = DateTimeOffset.UtcNow;
             var book = data.Paper;
             var pad = data.Notebook;
+            var illustrated = false;
             if ((book is null) == (pad is null) || book is not null && !ReadingFile.IsValid(book) ||
-                pad != null && (!pad.Items.All(n => n.Markup?.IsValid() != false) ||
-                    pad.Items.DistinctBy(x => x.Id).Count() != pad.Items.Count))
+                pad != null && !ValidNotebook(pad, out illustrated) || data.IllustratedNotebook != null)
                 throw new InvalidDataException("文稿未能保存，请检查内容。");
             var entry = previous is null ? null : ReadIndex(previous.Id);
             var conflict = previous is not null && previous.Stamp != entry?.Stamp;
@@ -226,6 +262,7 @@ public sealed partial class StudyLibrary(string root)
                 Location = book?.Layout.SourcePath ?? ""
             };
             var stored = book == null ? data : data with { Paper = book with { Version = MarginMarkup.StorageVersion(book) } };
+            if (illustrated) stored = data with { Notebook = null, IllustratedNotebook = pad };
             Write(VersionPath(id, slot), stored, token);
             Write(Index(id), item, token);
             ForgetSearchText(id);

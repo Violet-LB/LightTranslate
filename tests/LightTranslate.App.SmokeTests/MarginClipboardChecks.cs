@@ -56,6 +56,13 @@ internal static class MarginClipboardChecks
         wpf.SetImage(bitmap);
         Test(wpf, "CF_BITMAP");
         Test(PlainTextCopy.PicturePackage(buffer.ToArray()), "复制配图并粘回笔记");
+        var bmp = new BmpBitmapEncoder();
+        bmp.Frames.Add(BitmapFrame.Create(bitmap));
+        using var encoded = new MemoryStream();
+        bmp.Save(encoded);
+        var dib = new DataObject();
+        dib.SetData(DataFormats.Dib, new MemoryStream(encoded.ToArray()[14..], false), false);
+        Test(dib, "仅提供 CF_DIB 的剪贴板");
         foreach (var name in new[] { "PNG", "image/png" })
         {
             var input = new DataObject();
@@ -71,5 +78,28 @@ internal static class MarginClipboardChecks
         var drop = new DataObject();
         drop.SetFileDropList(new System.Collections.Specialized.StringCollection { file });
         Test(drop, "本地图片文件");
+        var missingAlpha = new byte[pixels.Length];
+        for (var i = 0; i < missingAlpha.Length; i += 4) Array.Copy(pixels, i, missingAlpha, i, 3);
+        var opaqueBitmap = new DataObject();
+        opaqueBitmap.SetImage(BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, missingAlpha, width * 4));
+        Test(opaqueBitmap, "无 Alpha 信息的 Windows 截图");
+        var empty = new DataObject();
+        empty.SetData("PNG", new MemoryStream(buffer.ToArray(), false));
+        empty.SetData(DataFormats.UnicodeText, "", false);
+        Test(empty, "空白文字格式不阻塞粘图");
+        var alternative = new DataObject();
+        alternative.SetData("PNG", new MemoryStream(), false);
+        alternative.SetImage(bitmap);
+        Test(alternative, "空 PNG 可使用备用位图");
+        var plainBitmap = new DataObject();
+        plainBitmap.SetData("image/bmp", new MemoryStream(encoded.ToArray(), false));
+        Test(plainBitmap, "image/bmp 位图");
+        var mixed = new DataObject();
+        mixed.SetImage(bitmap);
+        mixed.SetText("先粘贴文字");
+        var mixedTransfer = new DataObject(new Transfer(mixed));
+        check(MarginImageCodec.Capture(mixedTransfer, true) == null, "文本框保留混合格式文字");
+        using var pictureOnly = MarginImageCodec.Capture(mixedTransfer, false);
+        check(pictureOnly?.Decode().Single().IsValid() == true, "粘图按钮改用混合格式的位图");
     }
 }

@@ -1,4 +1,5 @@
 using LightTranslate.Core.Geometry;
+using LightTranslate.Core.Text;
 
 namespace LightTranslate.Core.Documents;
 
@@ -35,6 +36,15 @@ public static class MarkdownDocumentParser
         {
             var line = lines[index];
             var trimmed = line.Trim();
+
+            if (StandaloneEnvironment(lines, index, out var formulaEnd))
+            {
+                blocks.Add(CreateBlock(ref readingOrder, ref estimatedTop, 1, DocumentBlockKind.Formula,
+                    string.Join('\n', lines[index..(formulaEnd + 1)]), new DocumentBlockStyle(EstimatedLineHeight),
+                    formulaEnd - index + 1));
+                index = formulaEnd;
+                continue;
+            }
 
             // 单独的公式段以原始 TeX 保留。没有闭合分隔符时只消耗本行。
             if (IsDisplayStart(trimmed))
@@ -78,6 +88,18 @@ public static class MarkdownDocumentParser
                 }
 
                 var raw = string.Join('\n', content);
+                // 显式标成数学的围栏保留开头和结尾。其他语言及未闭合围栏沿用代码处理。
+                if (index < lines.Length && (language.Equals("math", StringComparison.OrdinalIgnoreCase) ||
+                    language.Equals("latex", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var fenced = string.Join('\n', lines[start..(index + 1)]).Trim();
+                    if (MathTextParser.ParseForDisplay(fenced) is [{ Kind: MathTextKind.DisplayMath }])
+                    {
+                        blocks.Add(CreateBlock(ref readingOrder, ref estimatedTop, 1, DocumentBlockKind.Formula,
+                            fenced, new DocumentBlockStyle(EstimatedLineHeight), index - start + 1));
+                        continue;
+                    }
+                }
                 blocks.Add(CreateBlock(
                     ref readingOrder,
                     ref estimatedTop,
@@ -205,6 +227,7 @@ public static class MarkdownDocumentParser
                     // 单独的竖线并非表格。首行必须被消费，否则会反复解析同一行。
                     (paragraph.Count > 0 && candidate.StartsWith('|')) ||
                     IsDisplayStart(candidate) ||
+                    paragraph.Count > 0 && StandaloneEnvironment(lines, index, out _) ||
                     TryParseHeading(candidate, out _, out _) ||
                     TryParseImage(candidate, out _, out _) ||
                     // 列表项逐条成块：否则"- 第一条 - 第二条"会被拼成一个段落，
@@ -311,6 +334,26 @@ public static class MarkdownDocumentParser
         return LooksLikeListItem(trimmed)
             ? DocumentBlockKind.ListItem
             : DocumentBlockKind.Body;
+    }
+
+    private static bool StandaloneEnvironment(string[] lines, int index, out int last)
+    {
+        last = index;
+        var line = lines[index].TrimStart();
+        if (!line.StartsWith(@"\begin{", StringComparison.Ordinal)) return false;
+        var brace = line.IndexOf('}');
+        if (brace is < 8 or > 25) return false;
+        var close = @"\end{" + line[7..brace] + "}";
+        var length = 0;
+        for (; last < lines.Length && !string.IsNullOrWhiteSpace(lines[last]); last++)
+        {
+            length += lines[last].Length + 1;
+            if (length > 8000) return false;
+            if (lines[last].TrimEnd().EndsWith(close, StringComparison.Ordinal))
+                return MathTextParser.ParseForDisplay(string.Join('\n', lines[index..(last + 1)]).Trim()) is
+                    [{ Kind: MathTextKind.DisplayMath }];
+        }
+        return false;
     }
 
     private static bool IsDisplayStart(string line) =>

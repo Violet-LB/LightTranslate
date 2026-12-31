@@ -15,7 +15,9 @@ public static class LatexRenderPolicy
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly Regex SizedDelimiter = new(@"\\(?:big|Big|bigg|Bigg)(?:l|r|m)?\b",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
-    private static readonly Regex LabelledArrow = new(@"\\x(right|left)arrow(?:\[\])?\{([^{}]+)\}",
+    private static readonly Regex AlignedAt = new(@"\\begin\{(?:alignedat|alignat\*?)\}\s*\{\s*[1-9][0-9]?\s*\}",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly Regex HorizontalSpace = new(@"\\hspace\*?\s*\{\s*(\d{0,2}\.?\d{1,3})\s*(em|ex|pt)\s*\}",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly Dictionary<char, string> Symbols = new()
     {
@@ -102,8 +104,14 @@ public static class LatexRenderPolicy
         latex = Label.Replace(latex, "");
         latex = SizedDelimiter.Replace(latex, "");
         latex = ArrayColumns.Replace(latex, @"\matrix{").Replace(@"\end{array}", "}", StringComparison.Ordinal);
-        latex = LabelledArrow.Replace(latex, match =>
-            @"\overset{" + match.Groups[2].Value + @"}{\long" + match.Groups[1].Value + "arrow}");
+        latex = AlignedAt.Replace(latex, @"\begin{align}");
+        latex = HorizontalSpace.Replace(latex, match =>
+        {
+            if (!double.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out var length)) return match.Value;
+            var em = length * (match.Groups[2].Value switch { "ex" => .45, "pt" => .1, _ => 1 });
+            return string.Concat(Enumerable.Repeat(@"\,", (int)Math.Clamp(Math.Round(em * 6), 0, 24)));
+        });
         latex = Command.Replace(latex, match => match.Value switch
         {
             @"\dfrac" or @"\tfrac" => @"\frac",
@@ -114,9 +122,19 @@ public static class LatexRenderPolicy
             @"\mathbbm" or @"\mathds" => @"\mathbb",
             @"\textbf" => @"\mathbf",
             @"\textit" => @"\mathit",
+            @"\textrm" or @"\texttt" or @"\textsf" or @"\textnormal" => @"\text",
             @"\substack" => @"\matrix",
             @"\stackrel" => @"\overset",
             @"\mapsto" => @"\text{↦}",
+            @"\longmapsto" => @"\,\text{⟼}\,",
+            @"\notin" => @"\,\text{∉}\,",
+            @"\notni" => @"\,\text{∌}\,",
+            @"\subsetneq" => @"\,\text{⊊}\,",
+            @"\supsetneq" => @"\,\text{⊋}\,",
+            @"\nsubseteq" => @"\,\text{⊈}\,",
+            @"\nsupseteq" => @"\,\text{⊉}\,",
+            @"\llbracket" => @"\text{⟦}",
+            @"\rrbracket" => @"\text{⟧}",
             @"\coloneqq" => @"\text{≔}",
             @"\vdots" => @"\text{⋮}",
             @"\ddots" => @"\text{⋱}",
@@ -127,7 +145,8 @@ public static class LatexRenderPolicy
             @"\longleftarrow" => @"\text{⟵}",
             @"\longleftrightarrow" => @"\text{⟷}",
             @"\Longleftrightarrow" => @"\text{⟺}",
-            @"\middle" or @"\limits" or @"\nolimits" => " ",
+            @"\middle" or @"\limits" or @"\nolimits" or @"\nonumber" or @"\notag" or
+                @"\mathop" or @"\mathbin" or @"\mathrel" or @"\mathord" or @"\mathopen" or @"\mathclose" => " ",
             @"\argmax" => @"\mathrm{arg\,max}",
             @"\argmin" => @"\mathrm{arg\,min}",
             @"\displaystyle" or @"\textstyle" or @"\scriptstyle" or @"\scriptscriptstyle" => " ",
@@ -156,10 +175,17 @@ public static class LatexRenderPolicy
                     StringComparison.Ordinal)
                 .Replace($@"\end{{{environment}}}", "}" + right, StringComparison.Ordinal);
         }
-        foreach (var name in new[] { "align*", "split", "gather", "gather*", "gathered" })
+        foreach (var name in new[] { "align*", "split", "gather", "gather*", "gathered", "multline", "multline*", "multlined" })
         {
             latex = latex.Replace(@"\begin{" + name + "}", @"\begin{align}", StringComparison.Ordinal)
                 .Replace(@"\end{" + name + "}", @"\end{align}", StringComparison.Ordinal);
+        }
+        foreach (var name in new[] { "alignat", "alignat*", "alignedat" })
+            latex = latex.Replace(@"\end{" + name + "}", @"\end{align}", StringComparison.Ordinal);
+        foreach (var name in new[] { "dcases", "dcases*", "cases*" })
+        {
+            latex = latex.Replace(@"\begin{" + name + "}", @"\begin{cases}", StringComparison.Ordinal)
+                .Replace(@"\end{" + name + "}", @"\end{cases}", StringComparison.Ordinal);
         }
         return latex
             .Replace(@"\begin{cases}", @"\cases{", StringComparison.Ordinal)

@@ -117,7 +117,14 @@ public sealed record ResearchNotebook(string Title, IReadOnlyList<NoteItem> Item
         var items = Items.ToList();
         var combined = items[index];
         items.RemoveAt(index);
-        var section = new NoteItem { Kind = NoteElement.Subheading, Title = combined.Title, Body = combined.Body };
+        var section = new NoteItem
+        {
+            Kind = NoteElement.Subheading,
+            Title = combined.Title,
+            Body = combined.Body,
+            Ink = combined.Ink,
+            Markup = combined.Markup
+        };
         items.InsertRange(index, combined.Panels);
         if (section.HasContent) items.Insert(index, section);
         return this with { Items = items };

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using LightTranslate.Core.Reading;
+using LightTranslate.Core.Text;
 
 namespace LightTranslate.Core.Tests.Reading;
 
@@ -9,6 +10,37 @@ public sealed class MarginMarkupTests
     private const string OnePixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
     private static MarginPicture Picture() => new(Guid.NewGuid(), Convert.FromBase64String(OnePixel), "混淆矩阵");
+
+    [Fact]
+    public void SplitRetainsGroupDrawingAndMarksEvenWhenTitleAndTextAreEmpty()
+    {
+        var a = new NoteItem { Image = Picture().Preview, Markup = Markup() };
+        var b = new NoteItem { Image = Picture().Preview };
+        var group = NoteItem.Group([a, b]) with { Title = "", Ink = new([2, 9], Picture().Preview), Markup = Markup() };
+        var items = new ResearchNotebook("复现", [group]).Split(0).Items;
+        Assert.Equal(3, items.Count);
+        Assert.Equal(group.Ink, items[0].Ink);
+        Assert.Equal(group.Markup, items[0].Markup);
+        Assert.Equal(a, items[1]);
+        Assert.Equal(b, items[2]);
+    }
+
+    [Theory]
+    [InlineData(@"\(x_i\)")]
+    [InlineData(@"\[x_i\]")]
+    [InlineData(@"\\(x_i\\)")]
+    [InlineData("~~~math\nx_i\n~~~")]
+    [InlineData("\u0060\u0060\u0060latex\nx_i\n\u0060\u0060\u0060")]
+    [InlineData(@"\begin{aligned} x &= y \end{aligned}")]
+    [InlineData("$x_i$")]
+    public void FormulaEntriesDoNotNestExistingDelimiters(string raw)
+    {
+        Assert.True(MathTextParser.HasDisplayFormula(raw));
+        Assert.Equal(raw, MathTextParser.AsFormulaEntry(raw));
+        Assert.Equal("$$x_i$$", MathTextParser.AsFormulaEntry("x_i"));
+        Assert.False(MathTextParser.HasDisplayFormula("~~~python\nprint('$x_i$')\n~~~"));
+    }
+
     private static MarginMarkup Markup() => new()
     {
         Color = MarginColor.Coral,
@@ -90,6 +122,10 @@ public sealed class MarginMarkupTests
         Assert.True((m with { Pictures = eight }).IsValid());
         Assert.False((m with { Pictures = [.. eight, Picture()] }).IsValid());
         Assert.True(new MarginMarkup().IsEmpty);
+        var line = new MarginMarkup { UnderlineOnly = true };
+        Assert.False(line.IsEmpty);
+        Assert.Equal("下划线", line.Description);
+        Assert.True(line.WithoutPictures()?.UnderlineOnly);
         Assert.Null(new MarginMarkup { Pictures = eight }.WithoutPictures());
         Assert.Equal(m.Description, m.WithoutPictures()!.Description);
         Assert.Empty(m.WithoutPictures()!.Pictures);
@@ -147,5 +183,18 @@ public sealed class MarginMarkupTests
         Assert.Contains("疑问 · 珊瑚", text);
         Assert.DoesNotContain("![外部资源](https", text);
         Assert.DoesNotContain("<img>", text);
+    }
+
+    [Fact]
+    public void MarkdownKeepsMathOperatorsAndEscapesLinksInNearbyText()
+    {
+        const string measure = @"$p<0.05$，$\mathbb{E}\![z]$ 和 $f_{[a,b]}(x)$，$x<y$";
+        var mixed = ReadingNoteWriter.MarkdownFragment(measure + " ![源](https://example.invalid/) <img>");
+        Assert.StartsWith(@"$p<0.05$，$\mathbb{E}\![z]$ 和 $f_{[a,b]}(x)$，$x\lt y$", mixed);
+        Assert.DoesNotContain("![源](", mixed);
+        Assert.DoesNotContain("<img>", mixed);
+        Assert.DoesNotContain("&lt;0.05", mixed);
+        Assert.DoesNotContain("<img", ReadingNoteWriter.MarkdownFragment(@"$\text{<img src=x>}$"));
+        Assert.Equal("$[0,1](x)$", ReadingNoteWriter.MarkdownFragment("$[0,1](x)$"));
     }
 }

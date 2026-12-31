@@ -45,6 +45,8 @@ public sealed record MarginMarkup
 {
     public MarginColor Color { get; init; }
     public MarginSymbol Symbol { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UnderlineOnly { get; init; }
     public IReadOnlyList<MarginPicture> Pictures { get; init; } = [];
 
     public const int MaxPictures = 8;
@@ -52,13 +54,14 @@ public sealed record MarginMarkup
     [JsonIgnore]
     public long Size => Pictures.Sum(p => p.Size);
     [JsonIgnore]
-    public bool IsEmpty => Color == MarginColor.Auto && Symbol == MarginSymbol.None && Pictures.Count == 0;
+    public bool IsEmpty => Color == MarginColor.Auto && Symbol == MarginSymbol.None && !UnderlineOnly && Pictures.Count == 0;
     [JsonIgnore]
-    public string Description => string.Join(" · ", new[] { Label(Symbol), Label(Color) }.Where(s => s.Length > 0));
+    public string Description => string.Join(" · ", new[] { Label(Symbol), Label(Color), UnderlineOnly ? "下划线" : "" }
+        .Where(s => s.Length > 0));
     [JsonIgnore]
     public string SearchText => Description + " " + string.Join(" ", Pictures.Select(p => p.Caption));
 
-    public MarginMarkup? WithoutPictures() => Color == MarginColor.Auto && Symbol == MarginSymbol.None
+    public MarginMarkup? WithoutPictures() => Color == MarginColor.Auto && Symbol == MarginSymbol.None && !UnderlineOnly
         ? null : this with { Pictures = [] };
 
     public static string Label(MarginColor color) => color switch

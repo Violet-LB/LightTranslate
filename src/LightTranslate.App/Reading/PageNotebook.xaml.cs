@@ -78,6 +78,7 @@ public partial class PageNotebook : UserControl
         Entries.ItemsSource = _visibleNotes;
         Kind.ItemsSource = Enum.GetValues<AnnotationKind>().Select(PageAnnotation.Description).ToArray();
         NoteTools.Attach(Comment);
+        NoteTools.AttachPreview(Comment, FormulaPreview);
         NoteTools.Commit = markup =>
         {
             if (_updating || Active is not { } current) return false;
@@ -176,10 +177,6 @@ public partial class PageNotebook : UserControl
         Location.Text = Active.Locator + "   ·   " + Active.KindName;
         NoteLength.Text = $"{Comment.Text.Length:N0} 字符";
         Placeholder.Visibility = Comment.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var math = Comment.Text.IndexOfAny(['$', '\\']) >= 0 &&
-            Core.Text.MathTextParser.ParseForDisplay(Comment.Text).Any(p => p.Kind != Core.Text.MathTextKind.Text);
-        FormulaPreview.Visibility = math ? Visibility.Visible : Visibility.Collapsed;
-        if (math) FormulaPreview.Text = Comment.Text;
     }
 
     private bool MatchNote(object item)

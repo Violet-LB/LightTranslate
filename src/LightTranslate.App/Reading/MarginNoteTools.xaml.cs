@@ -4,7 +4,9 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using LightTranslate.Core.Reading;
+using LightTranslate.Core.Text;
 using LightTranslate.Infrastructure.Selection;
 using Button = System.Windows.Controls.Button;
 using DataFormats = System.Windows.DataFormats;
@@ -29,6 +31,7 @@ public partial class MarginNoteTools : UserControl
     private int _removedAt;
     private int _index;
     private MarginMarkup _value = new();
+    private Action? _previewChanged;
     internal MarginMarkup Value => _value;
     private MarginPicture? Current => _value.Pictures.ElementAtOrDefault(_index);
     private long Remaining => RemainingBytes?.Invoke() ?? MarginMarkup.MaxBookBytes - _value.Size;
@@ -132,9 +135,38 @@ public partial class MarginNoteTools : UserControl
 
     private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
+    // 编辑中只在停顿后排版。切换笔记或隐藏编辑区时马上移除旧条目的预览。
+    internal void AttachPreview(TextBox editor, MathTextView preview, FrameworkElement? panel = null)
+    {
+        var host = panel ?? preview;
+        var delay = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(190) };
+        void Refresh(string text)
+        {
+            if (preview.Text != text) preview.Text = text;
+            host.Visibility = Visible(text.Length != 0);
+        }
+        void Schedule(bool reset)
+        {
+            delay.Stop();
+            var possible = editor.IsVisible && MathTextParser.MayContainMath(editor.Text);
+            if (reset || !possible) Refresh("");
+            if (possible) delay.Start();
+        }
+        delay.Tick += (_, _) =>
+        {
+            delay.Stop();
+            var text = editor.Text;
+            Refresh(editor.IsVisible && MathTextParser.HasDisplayFormula(text) ? text : "");
+        };
+        _previewChanged = () => Schedule(true);
+        editor.IsVisibleChanged += (_, _) => Schedule(true);
+        editor.TextChanged += (_, _) => Schedule(false);
+    }
+
     internal void Attach(TextBox editor)
     {
         editor.PreviewKeyDown += PasteKey;
+        PreviewKeyDown += PasteKey;
         editor.AllowDrop = true;
         AllowDrop = true;
         foreach (var host in new UIElement[] { editor, this })
@@ -177,13 +209,14 @@ public partial class MarginNoteTools : UserControl
         if (e.Handled || !IsVisible || !IsEnabled || sender is TextBox { IsReadOnly: true }) return;
         if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control ||
             e.Key == Key.Insert && Keyboard.Modifiers == ModifierKeys.Shift)
-            e.Handled = TryPaste(true);
+            e.Handled = TryPaste(sender is TextBox);
     }
 
     internal void Display(string? key, MarginMarkup? value)
     {
         if (key != _key)
         {
+            _previewChanged?.Invoke();
             _generation++;
             _queued = 0;
             ImportStatus.Visibility = Visibility.Collapsed;

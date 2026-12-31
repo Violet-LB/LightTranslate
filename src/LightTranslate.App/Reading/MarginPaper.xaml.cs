@@ -202,7 +202,7 @@ public partial class MarginPaper : UserControl
         Copy.IsEnabled=!busy && (Selected?.Target.Length>0 || Selected?.Source.Trim().Length>0);
         RegionText.IsReadOnly=busy;
         QuickMarks.IsEnabled = PendingMarks.IsEnabled = DrawPicture.IsEnabled = NoteIndex.IsEnabled = !busy;
-        FormulaSource.IsEnabled = PendingPaste.IsEnabled = !busy;
+        Underline.IsEnabled = FormulaSource.IsEnabled = PendingPaste.IsEnabled = !busy;
         Previous.IsEnabled=!busy && CurrentPage>1;
         Next.IsEnabled=!busy && CurrentPage < (_book?.PageCount??0);
         PageNumber.IsEnabled=Auto.IsEnabled=!busy;
@@ -598,16 +598,19 @@ public partial class MarginPaper : UserControl
                     var accent = AccentFor(item, active);
                     if (item.TextLines is { Count: > 0 } lines)
                     {
-                        Boxes.Children.Add(new Path
-                        {
-                            Data = LinePath(lines),
-                            Fill = new SolidColorBrush(accent),
-                            Opacity = item.Markup is { Color: not MarginColor.Auto } ? .23 : active ? .12 : .055
-                        });
+                        var underlineOnly = item.Markup?.UnderlineOnly == true;
+                        if (!underlineOnly)
+                            Boxes.Children.Add(new Path
+                            {
+                                Data = LinePath(lines),
+                                Fill = new SolidColorBrush(accent),
+                                Opacity = item.Markup is { Color: not MarginColor.Auto } ? .23 : active ? .12 : .055
+                            });
                         Boxes.Children.Add(new Path
                         {
                             Data = LinePath(lines, underline: true), Stroke = new SolidColorBrush(accent),
-                            StrokeThickness = active ? 1.25 : .75, Opacity = active ? .85 : .45
+                            StrokeThickness = underlineOnly ? (active ? 2 : 1.5) : active ? 1.25 : .75,
+                            Opacity = underlineOnly || active ? .90 : .45
                         });
                         continue;
                     }
@@ -800,7 +803,7 @@ public partial class MarginPaper : UserControl
     }
     private void TextChanged(object sender,TextChangedEventArgs e)
     {
-        if (sender == Comment) ScheduleNoteMath();
+        if (sender == Comment) Prompt.Visibility = Show(Comment.Text.Length == 0);
         if(_updating || _active==null)return;
         if(sender==RegionText)
         {

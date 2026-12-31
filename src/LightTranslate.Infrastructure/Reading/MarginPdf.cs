@@ -174,8 +174,10 @@ public static class MarginPdf
             {
                 foreach (var line in lines)
                 {
-                    surface.DrawRectangle(tone, spread.PaperX + line.Left, line.Top, line.Width, line.Height);
-                    surface.DrawLine(pen, spread.PaperX + line.Left, line.Bottom, spread.PaperX + line.Right, line.Bottom);
+                    var underlineOnly = card.Item.Markup?.UnderlineOnly == true;
+                    if (!underlineOnly) surface.DrawRectangle(tone, spread.PaperX + line.Left, line.Top, line.Width, line.Height);
+                    surface.DrawLine(underlineOnly ? new XPen(color, 1.1) : pen, spread.PaperX + line.Left,
+                        line.Bottom + .45, spread.PaperX + line.Right, line.Bottom + .45);
                 }
             }
             else if (card.Item.Id.StartsWith("area-", StringComparison.Ordinal))
@@ -276,7 +278,9 @@ public static class MarginPdf
             original.PageNumber=spread.Page.PageNumber;
             notes.PageNumber=i+1;
             paper.DrawImage(original, new XRect(spread.PaperX,0,spread.Page.Width,spread.Page.Height));
+            var beforeLinks = paper.Save();
             DrawLinks(paper,spread);
+            paper.Restore(beforeLinks);
             paper.DrawImage(notes,new XRect(0,0,spread.Width,spread.Height));
             foreach (var card in spread.Notes)
             {

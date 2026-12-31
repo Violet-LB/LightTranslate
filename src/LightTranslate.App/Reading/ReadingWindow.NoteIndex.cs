@@ -107,7 +107,7 @@ public partial class ReadingWindow
 
     private (string Preview, bool Math) LinkPreview(string text, string query)
     {
-        if (_filter != ReadingFilter.Notes || text.IndexOfAny(['$', '\\']) < 0)
+        if (_filter != ReadingFilter.Notes || !MathTextParser.MayContainMath(text))
             return (ReadingGuide.Snippet(text, query), false);
         var parts = MathTextParser.ParseForDisplay(text);
         if (parts.All(p => p.Kind == MathTextKind.Text)) return (ReadingGuide.Snippet(text, query), false);

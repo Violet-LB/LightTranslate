@@ -1,7 +1,11 @@
 namespace LightTranslate.Core.Reading;
 
 // 证据是采集时的快照。正文矩阵只展示文字，编号由导出副本的列次序决定。
-public sealed record CellEvidence(Guid Key, int Field, NoteItem Material, bool WithImage);
+public sealed record CellEvidence(Guid Key, int Field, NoteItem Material, bool WithImage)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WithMarkup { get; init; }
+}
 public sealed record CellCitation(string Code, int Row, int Column, NoteItem Material)
 {
     public string Mark => $"〔{Code}〕";
@@ -29,7 +33,10 @@ public sealed partial record PaperRecord
             material.Panels.Count > 0 || material.Citations.Count > 0) return this;
         if (Evidence.Any(e => e.Field == field && NoteSources.Match(e.Material,material) == SourceMatch.Same))
             return this;
-        var pin = new CellEvidence(Guid.NewGuid(), field, material, material.Image is { Length: > 0 });
+        var pin = new CellEvidence(Guid.NewGuid(), field, material, material.Image is { Length: > 0 })
+        {
+            WithMarkup = material.Markup is { IsEmpty: false }
+        };
         var next = this with { Evidence = [.. Evidence, pin] };
         if (!append) return next;
         var text = material.Body.Length > 0 ? material.Body : material.Quote.Length > 0 ? material.Quote : material.Title;

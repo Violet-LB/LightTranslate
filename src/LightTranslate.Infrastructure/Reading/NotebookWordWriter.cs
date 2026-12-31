@@ -40,9 +40,16 @@ internal static partial class NotebookWordWriter
             links.Add(Link("pic" + id, "image", path));
             using (var entry = zip.CreateEntry("word/" + path, CompressionLevel.NoCompression).Open())
                 entry.Write(image.Png!);
-            if (!inline) return Picture(image, id);
+            if (!inline)
+            {
+                var paragraph = Picture(image, id);
+                paragraph.Element(W + "pPr")!.Add(Val("jc", "center"));
+                return paragraph;
+            }
             var scale = Math.Min(.25, Math.Min(320d / image.Width, 38d / image.Height));
-            return Picture(image, id, (image.Width * scale, image.Height * scale)).Element(W + "r")!;
+            var run = Picture(image, id, (image.Width * scale, image.Height * scale)).Element(W + "r")!;
+            AlignFormulaBaseline(run, image.Height * scale);
+            return run;
         }
         var sections = parts.Any(p => p.Style == Format.Section);
         for (var i = 0; i < parts.Length; i++)
@@ -88,9 +95,14 @@ internal static partial class NotebookWordWriter
                     if (piece.Kind == MathTextKind.InlineMath) paragraph.Add(AttachImage(formula, true));
                     else
                     {
-                        if (paragraph.Elements(W + "r").Any()) body.Add(paragraph);
+                        var rest = new XElement(W + "p", new XElement(paragraph.Element(W + "pPr")!));
+                        if (paragraph.Elements(W + "r").Any())
+                        {
+                            KeepLeadWithFormula(paragraph);
+                            body.Add(paragraph);
+                        }
                         body.Add(AttachImage(formula));
-                        paragraph = new XElement(W + "p", new XElement(paragraph.Element(W + "pPr")!));
+                        paragraph = rest;
                     }
                 }
             if (paragraph.Elements(W + "r").Any()) body.Add(paragraph);
@@ -113,6 +125,22 @@ internal static partial class NotebookWordWriter
             new XElement(W + "p", new XElement(W + "pPr", Val("pStyle", "Meta"), Val("jc", "center")),
                 new XElement(W + "fldSimple", new XAttribute(W + "instr", "PAGE"),
                     new XElement(W + "r", new XElement(W + "t", "1"))))));
+    }
+
+    private static void AlignFormulaBaseline(XElement run, double height)
+    {
+        // Word 默认让行内图的底边停在字母基线上。用半磅调整，让分式中线靠近正文中部。
+        var lower = (int)Math.Round(Math.Clamp(height - 10, 0, 26));
+        if (lower > 0)
+            run.AddFirst(new XElement(W + "rPr", Val("position", (-lower).ToString(System.Globalization.CultureInfo.InvariantCulture))));
+    }
+
+    private static void KeepLeadWithFormula(XElement? paragraph)
+    {
+        if (paragraph?.Name != W + "p" || paragraph.Element(W + "pPr") is not { } props ||
+            props.Element(W + "keepNext") != null) return;
+        var length = paragraph.Descendants(W + "t").Sum(t => t.Value.Length);
+        if (length is > 0 and < 240) props.Element(W + "pStyle")?.AddAfterSelf(new XElement(W + "keepNext"));
     }
 
     private static bool KeepWithFollowing(Part[] parts,int index)

@@ -197,7 +197,7 @@ public sealed class MathTextView : RichTextBox
     }
 
     internal static string SystemFontFor(string latex) =>
-        latex.IndexOfAny(['ℂ', 'ℍ', 'ℕ', 'ℙ', 'ℚ', 'ℝ', 'ℤ', '⋮', '⋱', '⋰', '↦', '≔', '⟹', '⟸', '⟺', '⟵', '⟶', '⟷']) >= 0
+        latex.AsSpan().IndexOfAnyInRange('\u2100', '\u2aff') >= 0
             ? "Cambria Math" : "Microsoft YaHei UI";
 
     private void RenderText()

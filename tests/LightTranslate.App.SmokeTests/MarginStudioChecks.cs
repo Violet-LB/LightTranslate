@@ -154,6 +154,10 @@ $$\mathrm{Recall}=\frac{TP}{TP+FN}$$";
             Click(m.Write);
             m.Comment.Text = Comment;
             Wait(() => m.NoteMath.RenderedFormulaCount == 1, "笔记公式预览");
+            m.Comment.Text = "~~~math\nR_B=0.8\n~~~";
+            Wait(() => m.NoteMath.Text == m.Comment.Text && m.NoteMath.RenderedFormulaCount == 1, "纯数字围栏的笔记预览");
+            m.Comment.Text = Comment;
+            Wait(() => m.NoteMath.Text == Comment && m.NoteMath.RenderedFormulaCount == 1, "切换公式后预览与正文同步");
             var noteImage = ExerciseSketch(original, check, pump);
             var target = Path.Combine(output, "marked.png");
             Finish(MarginImageReader.SavePreviewAsync(target, noteImage, default));
@@ -216,6 +220,11 @@ $$\mathrm{Recall}=\frac{TP}{TP+FN}$$";
             check(w.Snapshot().Annotations.Count == 1 && w.Snapshot().Annotations.Single().Markup?.Color == MarginColor.Coral,
                 "相同选文改色不复制笔记");
             check(Paste(false, data) && tools.Value.Pictures.Count == 1, "向选文笔记粘图");
+            Click(m.Underline);
+            check(tools.Value.UnderlineOnly && m.Boxes.Children.OfType<System.Windows.Shapes.Path>().Count() == 1 &&
+                m.Boxes.Children.OfType<System.Windows.Shapes.Path>().Single().StrokeThickness >= 1.5,
+                "选文切换为无底色下划线，不遮住图中文字");
+            check(w.Snapshot().Annotations.Single().Markup?.Pictures.Count == 1, "改为下划线时保留配图");
             Click(tools.Marks.Children.OfType<Button>().Single(b => Equals(b.Tag, MarginSymbol.Question)));
             m.Comment.Text = "这两个模型在同一组样本上评估吗？";
             var annotated = w.Snapshot().Annotations.Single();
@@ -279,6 +288,7 @@ $$\mathrm{Recall}=\frac{TP}{TP+FN}$$";
             Finish(ReadingFile.SaveAsync(path, saved, default));
             var restored = ReadingFile.LoadAsync(path, default);
             Finish(restored);
+            check(restored.Result.Annotations.Single().Markup?.UnderlineOnly == true, "下划线样式可随档案重开");
             check(restored.Result.Notes.Single().Markup!.Pictures.Single().Preview.SequenceEqual(noteImage.Preview),
                 "研读文件中预览图逐字节往返");
             Finish(w.LoadTransferredAsync(restored.Result));
@@ -377,6 +387,10 @@ $$\mathrm{Recall}=\frac{TP}{TP+FN}$$";
             Click(m.PendingMarks.Children.OfType<Button>().Single(b => Equals(b.Tag, MarginColor.Blue)));
             Wait(() => !w.Busy && tools.Value.Color == MarginColor.Blue, "原选区改色");
             check(w.Snapshot().Annotations.Count == 2 && tools.Value.Pictures.Count == 1, "同一多行选区改色不丢图或重复记录");
+            Click(m.Underline);
+            check(tools.Value.UnderlineOnly, "只画线支持多行");
+            Click(m.Underline);
+            check(!tools.Value.UnderlineOnly && tools.Value.Pictures.Count == 1, "恢复多行高亮");
             m.SelectAt(new(figure.Rect.CenterX, figure.Rect.CenterY));
             Wait(() => !w.Busy && m.Selected?.DraftImage != null, "打开截图笔记草稿");
             check(Paste(false, data) && w.Snapshot().Annotations.Count == 3 && tools.Value.Pictures.Count == 1,
@@ -441,7 +455,33 @@ $$\mathrm{Recall}=\frac{TP}{TP+FN}$$";
             return window;
         }
         var win = WindowFor(original);
+        win.Pen.IsChecked = true;
+        var red = win.Paper.DefaultDrawingAttributes.Color;
+        win.Marker.IsChecked = true;
+        var amber = win.Paper.DefaultDrawingAttributes.Color;
+        check(red != amber && win.Paper.DefaultDrawingAttributes.IsHighlighter, "自由画笔和荧光笔可独立配色");
+        win.Erase.IsChecked = true;
+        check(win.Paper.EditingMode == InkCanvasEditingMode.EraseByStroke, "橡皮模式保持生效");
         win.Ellipse.IsChecked = true;
+        check(win.Paper.DefaultDrawingAttributes.Color == red && win.Paper.EditingMode == InkCanvasEditingMode.None,
+            "切回形状时沿用普通笔色，不沾染荧光笔");
+        var snap = MarginSketchWindow.Snap(new Point(20, 30), new Point(110, 57), "Box", 180, 100);
+        check(snap == new Point(90, 100), "约束正方形且不越过纸面");
+        snap = MarginSketchWindow.Snap(new Point(120, 120), new Point(70, 40), "Ellipse", 160, 130);
+        check(snap == new Point(40, 40), "反向拖动可画正圆");
+        snap = MarginSketchWindow.Snap(new Point(10, 40), new Point(96, 44), "Arrow", 180, 100);
+        check(Math.Abs(snap.Y - 40) < .0001 && snap.X > 90, "按住 Shift 可画水平箭头");
+        var cursor = new Point(win.CanvasView.ActualWidth * .52, win.CanvasView.ActualHeight * .43);
+        var paperPoint = win.CanvasView.TranslatePoint(cursor, win.Surface);
+        win.ZoomAt(2.25, cursor);
+        pump();
+        win.UpdateLayout();
+        var offset = win.Surface.TranslatePoint(paperPoint, win.CanvasView) - cursor;
+        check(offset.Length < 2.5 && win.CanvasView.ScrollableWidth > 0, "画布放大保持光标位置 " + offset);
+        win.ZoomAt(1);
+        pump();
+        win.UpdateLayout();
+        check(win.CanvasView.ScrollableWidth < 1 && win.CanvasView.ScrollableHeight < 1, "整图复位不裁剪边缘");
         var h = win.Surface.Height;
         var w = win.Surface.Width;
         win.Weight.Value = 5;
@@ -458,6 +498,10 @@ $$\mathrm{Recall}=\frac{TP}{TP+FN}$$";
         win.Paper.Strokes.Clear();
         win.Close();
         var editing = WindowFor(picture);
+        editing.ZoomAt(2.8);
+        pump();
+        check(editing.Snapshot().Preview.SequenceEqual(picture.Preview) &&
+            editing.Snapshot().Strokes!.SequenceEqual(picture.Strokes!), "缩放不会写回画布或改变笔迹");
         check(editing.Paper.Strokes.Count == 2 && editing.Caption.Text == Caption, "重开画布后笔迹可编辑");
         editing.Clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         check(editing.Snapshot().Preview.SequenceEqual(original.Preview), "清空笔迹可无损还原底图");

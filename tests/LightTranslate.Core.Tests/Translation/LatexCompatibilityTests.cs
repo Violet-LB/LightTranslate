@@ -18,6 +18,13 @@ public sealed class LatexCompatibilityTests
     [InlineData(@"\text{α ≤ β，准确率≥90%}", @"\text{α ≤ β，准确率≥90%}")]
     [InlineData(@"\begin{equation*}\label{eq:abc}a=b\end{equation*}", @"a=b")]
     [InlineData(@"\begin{array}{lr}a&b\\c&d\end{array}", @"\matrix{a&b\\c&d}")]
+    [InlineData(@"x\notin A", @"x\,\text{∉}\, A")]
+    [InlineData(@"A\subsetneq B", @"A\,\text{⊊}\, B")]
+    [InlineData(@"x\hspace{.5em}y", @"x\,\,\,y")]
+    [InlineData(@"\begin{alignedat}{2}x&=y &y&=z\end{alignedat}", @"\begin{align}x&=y &y&=z\end{align}")]
+    [InlineData(@"\begin{multline*}a\\b\end{multline*}", @"\begin{align}a\\b\end{align}")]
+    [InlineData(@"\begin{dcases}x&y\\a&b\end{dcases}", @"\cases{x&y\\a&b}")]
+    [InlineData(@"a\coloneq b", @"a\coloneq b")]
     [InlineData(@"\mathscr{L}+\mathcal{L}", @"\mathscr{L}+\mathcal{L}")]
     [InlineData(@"\boldsymbol{\theta}\in\mathbb{R}^d", @"\boldsymbol{\theta}\in\mathbb{R}^d")]
     public void PreservesMeaningWhilePreparingCommonCommands(string input, string expected)

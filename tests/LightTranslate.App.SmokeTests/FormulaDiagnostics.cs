@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using LightTranslate.App;
 using LightTranslate.Core.Text;
+using LightTranslate.Core.Documents;
 
 internal static class FormulaDiagnostics
 {
@@ -53,6 +54,19 @@ internal static class FormulaDiagnostics
         try
         {
             win.Show();
+            var markdown = MarkdownDocumentParser.Parse("```math\n\\frac{1}{2}\n```", "", 24);
+            var row = new MarkdownFlowView.MarkdownFlowItem(markdown.Blocks.Single(), "");
+            check(row.DisplayFormula == Visibility.Visible && row.RawVisibility == Visibility.Collapsed &&
+                row.DisplayText == markdown.Blocks[0].Text, "版式翻译中的独立数学块可排版");
+            var translated = new MarkdownFlowView.MarkdownFlowItem(markdown.Blocks[0] with
+            {
+                Kind = DocumentBlockKind.Body,
+                Text = @"Let \(x\) be the score.",
+                Translation = @"令 \(x\) 为评分。",
+                Status = DocumentBlockStatus.Done
+            }, "");
+            check(translated.HasFormula && translated.SourceFormula == Visibility.Visible &&
+                translated.FormulaVisibility == Visibility.Visible, "Markdown 译文和原文都支持非美元分隔符");
             view.Text = string.Join("\n", Cases.Select((x, i) => $"{i + 1:D2}　$" + x + "$"));
             pump();
             win.UpdateLayout();
@@ -79,6 +93,32 @@ internal static class FormulaDiagnostics
             pump();
             ReadingWorkspaceChecks.Capture(win, "formula-extended");
             check(view.RenderedFormulaCount == extended.Length, "扩展数学排版");
+            string[] notation =
+            [
+                @"\hat{\mu}\xrightarrow[n\to\infty]{p}\mu\quad z\xleftarrow{\text{编码}}x",
+                @"\overrightarrow{AB}+\overrightarrow{BC}=\overrightarrow{AC}\quad\overleftrightarrow{xy}",
+                @"\begin{alignedat}{2}a&=b & c&=d\\e&=f & g&=h\end{alignedat}",
+                @"x\notin U,\quad U\subsetneq V,\quad A\nsubseteq B,\quad\llbracket z>0\rrbracket",
+                @"\text{样本 }x ∉ I,\quad I\longmapsto f(I)",
+                @"\text{输入 } X \xrightarrow[\theta_0]{\text{线性投影}} Y \xrightarrow{\text{归一化}} Z",
+                @"\begin{multline*}a+b+c+d\\=e+f\end{multline*}",
+                @"\hat y=\mathop{\mathrm{argmax}}\limits_{k\in\{1,\dots,K\}}z_k",
+                @"\begin{dcases}t & t>0\\0 & t\le 0\end{dcases}",
+                @"\mathrm{KL}(p\mathbin\Vert q)\ge 0\quad \textrm{Log-likelihood}=\sum_i\log p(x_i)",
+                @"x\lt y,\quad p\lt 0.05,\quad z\gt 0"
+            ];
+            view.Text = string.Join("\n", notation.Select(x => "$$" + x + "$$"));
+            scroll.ScrollToHome();
+            pump();
+            ReadingWorkspaceChecks.Capture(win, "formula-notation");
+            check(view.RenderedFormulaCount == notation.Length && view.FallbackFormulaCount == 0, "多行推导、负关系和上下标签箭头");
+            view.SelectAll();
+            check(view.SelectedSource == view.Text, "复制新记号时保留上下标和来源语法");
+            foreach (var latex in notation)
+                check(NotebookFormula.Render(new(MathTextKind.DisplayMath, latex, "$$" + latex + "$$"),
+                    view.Dispatcher, default)?.Length > 100, "文档中的推导与箭头可见");
+            view.Text = @"$\choose{n}{k}$ 和 $a\coloneq b$";
+            check(view.FallbackFormulaCount == 2, "无效或有歧义的语法保留源码");
             double Width(string latex)
             {
                 var sample = new MathFontFormulaView(LightTranslate.Core.Translation.LatexRenderPolicy.Prepare(latex), 20);

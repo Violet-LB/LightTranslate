@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using LightTranslate.Core.Documents;
+using LightTranslate.Core.Text;
 using FontFamily = System.Windows.Media.FontFamily;
 using UserControl = System.Windows.Controls.UserControl;
 
@@ -157,8 +158,10 @@ public partial class MarkdownFlowView : UserControl
         public GridLength TargetWidth => TranslationVisibility == Visibility.Visible ? new(1, GridUnitType.Star) : new(0);
         public GridLength Gutter => _mode == DocumentViewMode.SideBySide ? new(32) : new(0);
         public double ColumnLimit => _mode == DocumentViewMode.SideBySide ? 1680 : 860;
-        public Visibility SourceFormula => SourceText.Contains('$') ? Visibility.Visible : Visibility.Collapsed;
-        public Visibility SourcePlain => SourceText.Contains('$') ? Visibility.Collapsed : Visibility.Visible;
+        public Visibility SourceFormula { get; private set; }
+        public Visibility SourcePlain => SourceFormula == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        public Visibility DisplayFormula { get; private set; } = Visibility.Collapsed;
+        public string DisplayText => DisplayFormula == Visibility.Visible ? SourceText : "";
         public string TargetHeading => Block.Status == DocumentBlockStatus.Done && !string.IsNullOrWhiteSpace(Block.Translation)
             ? "译文" : "译文待完成 · 暂显原文";
 
@@ -249,7 +252,11 @@ public partial class MarkdownFlowView : UserControl
             RawText = block.Text;
             StatusText = DescribeStatus(block, translated);
             IsFailed = block.Status == DocumentBlockStatus.Failed;
-            HasFormula = translated && translation.Contains('$', StringComparison.Ordinal);
+            static bool MathIn(string text) => text.IndexOfAny(['$', '\\', (char)96, '~']) >= 0 &&
+                MathTextParser.ParseForDisplay(text).Any(p => p.Kind != MathTextKind.Text);
+            var sourceMath = MathIn(SourceText);
+            SourceFormula = sourceMath ? Visibility.Visible : Visibility.Collapsed;
+            HasFormula = translated ? MathIn(translation) : sourceMath;
             TextFontSize = (heading ? 19 : 15.5) * _readingScale;
             LabelFontSize = Math.Clamp(12 * _readingScale, 11, 15);
             MathReadingScale = Math.Clamp(_readingScale, 0.8, 2);
@@ -260,7 +267,9 @@ public partial class MarkdownFlowView : UserControl
             ImageVisibility = Image is null ? Visibility.Collapsed : Visibility.Visible;
             var table = block.Kind == DocumentBlockKind.Table;
             TableVisibility = table ? Visibility.Visible : Visibility.Collapsed;
-            RawVisibility = skipped && !table && Image is null ? Visibility.Visible : Visibility.Collapsed;
+            var equation = skipped && block.Kind == DocumentBlockKind.Formula && sourceMath;
+            DisplayFormula = equation ? Visibility.Visible : Visibility.Collapsed;
+            RawVisibility = skipped && !table && !equation && Image is null ? Visibility.Visible : Visibility.Collapsed;
             SourceVisibility = showSource ? Visibility.Visible : Visibility.Collapsed;
             TranslationVisibility = showTranslation ? Visibility.Visible : Visibility.Collapsed;
             FormulaVisibility = HasFormula ? Visibility.Visible : Visibility.Collapsed;

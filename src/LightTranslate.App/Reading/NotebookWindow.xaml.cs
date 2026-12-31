@@ -220,7 +220,8 @@ public partial class NotebookWindow : Window
                 jump.Click += (_, _) => JumpToSource(panel);
                 GroupView.Children.Add(jump);
                 foreach (var part in NotebookExport.ResearchContents(new("", [panel with { Title = "" }])).Skip(1)
-                    .Where(p => p.Style != NotebookExport.Format.Detail))
+                    .Where(p => p.Style != NotebookExport.Format.Detail ||
+                        !p.Text.StartsWith("出处　", StringComparison.Ordinal)))
                     GroupView.Children.Add(new NotebookPreview { Part = part, Margin = new Thickness(0,4,0,5) });
             }
             Artwork.Source = null;
@@ -259,9 +260,8 @@ public partial class NotebookWindow : Window
     {
         var text = Body.Text;
         var formula = Current?.Kind == NoteElement.Formula && text.Trim().Length > 0;
-        if (formula && !text.TrimStart().StartsWith('$') && !text.TrimStart().StartsWith(@"\[", StringComparison.Ordinal))
-            text = "$$" + text + "$$";
-        Formula.Visibility = Show(formula || text.Contains('$') || text.Contains(@"\[") || text.Contains(@"\("));
+        if (formula) text = Core.Text.MathTextParser.AsFormulaEntry(text);
+        Formula.Visibility = Show(formula || Core.Text.MathTextParser.HasDisplayFormula(text));
         Rendered.Text = Formula.Visibility == Visibility.Visible ? text : "";
     }
 

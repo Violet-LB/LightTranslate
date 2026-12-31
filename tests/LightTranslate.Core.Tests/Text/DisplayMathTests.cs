@@ -11,6 +11,8 @@ public sealed class DisplayMathTests
     [InlineData("分式\n```math\n\\frac{x}{2}\n```\n下一段。", MathTextKind.DisplayMath, @"\frac{x}{2}")]
     [InlineData("~~~latex\r\n$$a=b$$\r\n~~~", MathTextKind.DisplayMath, "a=b")]
     [InlineData(@"\begin{aligned}p&=a\\q&=b\end{aligned}", MathTextKind.DisplayMath, @"\begin{aligned}p&=a\\q&=b\end{aligned}")]
+    [InlineData(@"\begin{multline}x\\y\end{multline}", MathTextKind.DisplayMath, @"\begin{multline}x\\y\end{multline}")]
+    [InlineData(@"\begin{alignat*}{2}x&=y\end{alignat*}", MathTextKind.DisplayMath, @"\begin{alignat*}{2}x&=y\end{alignat*}")]
     [InlineData("\n  L = \\frac{a}{b}  \r\n", MathTextKind.DisplayMath, @"L = \frac{a}{b}")]
     [InlineData(@"\sum_{i=1}^N x_i", MathTextKind.DisplayMath, @"\sum_{i=1}^N x_i")]
     [InlineData(@"$ x + y $", MathTextKind.InlineMath, "x + y")]

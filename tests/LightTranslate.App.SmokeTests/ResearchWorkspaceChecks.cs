@@ -257,6 +257,20 @@ internal static class ResearchWorkspaceChecks
             pad.Insert([new NoteItem { Kind = NoteElement.Formula, Title = "计算召回率", Body = @"R = \frac{TP}{TP+FN}" }]);
             Settle();
             check(pad.Formula.IsVisible && pad.Rendered.RenderedFormulaCount == 1, "独立公式实时排版");
+            var padPhoto = new DataObject();
+            padPhoto.SetData("PNG", new MemoryStream(images[0].Image!, false));
+            check(pad.NoteTools.TryPaste(true, padPhoto), "研究笔记正文可粘贴配图");
+            finish(pad.NoteTools.Import);
+            var photoId = pad.Current!.Markup?.Pictures.Single().Id;
+            check(photoId != null && pad.NoteTools.Photo.Source != null, "研究笔记显示附加配图");
+            var savedBody = pad.Body.Text;
+            pad.Body.Text = @"\(x_{i} + \frac{1}{2}\)";
+            until(() => pad.Rendered.Text == pad.Body.Text && pad.Rendered.RenderedFormulaCount == 1, "公式条目保留已有分隔符");
+            pad.Body.Text = savedBody;
+            finish(pad.SaveAsync(true));
+            check(store.Load(pad.Entry!.Id).Notebook!.Items.Last().Markup?.Pictures.Single().Id == photoId,
+                "研究笔记加密保存后可恢复配图");
+            click(pad.NoteTools.Remove);
             click(pad.Remove);
             click(pad.Undo);
             check(pad.Current?.Kind == NoteElement.Formula, "撤销移除恢复原位置");

@@ -1,5 +1,6 @@
 using System.Text;
 using LightTranslate.Core.Documents;
+using LightTranslate.Core.Text;
 
 namespace LightTranslate.Core.Reading;
 
@@ -132,9 +133,36 @@ public static class ReadingNoteWriter
     private static string Quote(string value) =>
         Plain(value).ReplaceLineEndings("\n> ");
 
-    // 原文和模型返回值只作文本。阻止导出为能远程加载的 Markdown 图片或 HTML。
-    private static string Plain(string value) => value.Trim()
-        .Replace("<", "&lt;", StringComparison.Ordinal)
-        .Replace("![", @"\![", StringComparison.Ordinal)
-        .Replace("](", @"]\(", StringComparison.Ordinal);
+    private static string Plain(string value) => MarkdownFragment(value.Trim());
+
+    // 公式中的 p<0.05、\![x]、[a,b](x) 不能按 HTML 或 Markdown 链接重写。
+    // 文字和图注不生成可加载的远程图片。应用自建的相对图片链接在外层单独写入。
+    public static string MarkdownFragment(string value)
+    {
+        if (!value.Contains('<') && !value.Contains("![", StringComparison.Ordinal) &&
+            !value.Contains("](", StringComparison.Ordinal)) return value;
+        var result = new StringBuilder(value.Length);
+        foreach (var part in MathTextParser.ParseForDisplay(value))
+        {
+            if (part.Kind == MathTextKind.Text)
+            {
+                result.Append(part.Source.Replace("<", "&lt;", StringComparison.Ordinal)
+                    .Replace("![", @"\![", StringComparison.Ordinal)
+                    .Replace("](", @"]\(", StringComparison.Ordinal));
+                continue;
+            }
+            var source = part.Source;
+            for (var i = 0; i < source.Length; i++)
+            {
+                var current = source[i];
+                var next = i + 1 == source.Length ? '\0' : source[i + 1];
+                if (current == '<' && (char.IsAsciiLetter(next) || next is '/' or '!' or '?'))
+                    result.Append(@"\lt ");
+                else if (current == '!' && next == '[' && (i == 0 || source[i - 1] != '\\'))
+                    result.Append(@"\!");
+                else result.Append(current);
+            }
+        }
+        return result.ToString();
+    }
 }

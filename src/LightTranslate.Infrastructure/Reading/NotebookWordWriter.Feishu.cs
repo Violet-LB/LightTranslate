@@ -59,6 +59,8 @@ internal static partial class NotebookWordWriter
                     _ => Math.Min(454d / width, Math.Min(410d / height, width <= 90 ? .88 : .435))
                 };
                 var element = Picture(picture, id, (width * scale, height * scale));
+                if (formula == MathTextKind.InlineMath)
+                    AlignFormulaBaseline(element.Element(W + "r")!, height * scale);
                 var props = element.Element(W + "pPr")!;
                 props.Add(new XElement(W + "spacing", Attr("after", 90), Attr("lineRule", "auto"), Attr("line", 240)),
                     Val("jc", "center"));
@@ -138,6 +140,7 @@ internal static partial class NotebookWordWriter
                     if (piece.Kind == MathTextKind.DisplayMath)
                     {
                         Finish();
+                        KeepLeadWithFormula(body.LastNode as XElement);
                         body.Add(rendered);
                     }
                     else node.Add(rendered.Element(W + "r"));

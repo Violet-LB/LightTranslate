@@ -31,7 +31,7 @@ public partial class ReadingWindow
     private void ConnectMarginMarkup()
     {
         foreach (var view in new[] { Margins.NoteMath, Margins.Excerpt, PageNotes.CaptionTranslation, Inspector.NoteAnswer,
-            Methods.Definition, Methods.Answer, Methods.Quote, Methods.Paragraph })
+            PageNotes.FormulaPreview, Inspector.FormulaPreview, Methods.Definition, Methods.Answer, Methods.Quote, Methods.Paragraph })
         {
             view.FormulaCopyRequested += CopyFormula;
             view.SelectionCopyRequested += CopyMathSelection;
@@ -40,8 +40,8 @@ public partial class ReadingWindow
         Margins.NoteTools.Commit = ApplyMarginMarkup;
         foreach (var editor in new[] { Margins.NoteTools, PageNotes.NoteTools, Inspector.NoteTools })
             editor.Message += message => Notify(message);
-        Margins.MarkSelection += async color => await MarkTextAsync(color);
-        Margins.MarkPending += async color => await MarkPendingAsync(color);
+        Margins.MarkSelection += async (color, underline) => await MarkTextAsync(color, underline);
+        Margins.MarkPending += async (color, underline) => await MarkPendingAsync(color, underline);
         Margins.NoteTools.RemainingBytes = PageNotes.NoteTools.RemainingBytes = Inspector.NoteTools.RemainingBytes =
             () => MarginMarkup.MaxBookBytes - _rows.Sum(r => r.Note?.Markup?.Size ?? 0)
                 - PageNotes.Annotations.Sum(a => a.Markup?.Size ?? 0)
@@ -73,20 +73,24 @@ public partial class ReadingWindow
         return true;
     }
 
-    internal async Task MarkTextAsync(MarginColor color)
+    internal async Task MarkTextAsync(MarginColor color, bool underline = false)
     {
         if (Busy || _closing || Margins.TextSelection is not { } selection || !Enum.IsDefined(color)) return;
         if (!PreparePaperExcerpt()) return;
-        if (_pendingArea != null) await MarkPendingAsync(color);
+        if (_pendingArea != null) await MarkPendingAsync(color, underline);
         else if (SelectedRegion is { } note && note.Quote == selection.Text.Trim())
-            ApplyMarginMarkup((note.Markup ?? new MarginMarkup()) with { Color = color });
+            ApplyMarginMarkup((note.Markup ?? new MarginMarkup()) with { Color = color, UnderlineOnly = underline });
     }
 
-    private async Task MarkPendingAsync(MarginColor color)
+    private async Task MarkPendingAsync(MarginColor color, bool underline)
     {
         if (Busy || _closing || !_marginMode || _pendingArea is not { } selection || _regionKey != selection.Key) return;
         if (await RetainForMarkupAsync(selection) is { } note &&
-            ApplyMarginMarkup((note.Markup ?? new MarginMarkup()) with { Color = color }))
+            ApplyMarginMarkup((note.Markup ?? new MarginMarkup()) with
+            {
+                Color = color,
+                UnderlineOnly = underline && note.TextLines is { Count: > 0 }
+            }))
             Notify("已保留选文与颜色。可在页边补充笔记，图片和笔记不会随翻译发送。");
     }
 

@@ -47,6 +47,9 @@
                                 <local:MathTextView Role="Code" Margin="0,9,0,0"
                                                     Text="{Binding TableText}" ReadingScale="{Binding MathReadingScale}"
                                                     Visibility="{Binding TableVisibility}" />
+                                <local:MathTextView Role="Original" Margin="0,9,0,0"
+                                                    Text="{Binding DisplayText}" ReadingScale="{Binding MathReadingScale}"
+                                                    Visibility="{Binding DisplayFormula}" />
                                 <TextBox Margin="0,9,0,0"
                                          MaxHeight="260"
                                          MinHeight="34"

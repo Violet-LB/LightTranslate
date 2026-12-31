@@ -29,8 +29,13 @@ internal sealed class MathFontFormulaView : Control
         var fonts = _fonts ??= [];
         if (!fonts.TryGetValue((scale, family), out var template))
         {
-            if (fonts.Count >= 48) fonts.Remove(fonts.Keys.First());
             template = WpfTeXEnvironment.Create(scale: scale, systemTextFontName: family);
+            if (family == "Cambria Math")
+            {
+                var prose = EnvironmentFor(scale, "Microsoft YaHei UI").TextFont;
+                template = template with { TextFont = new FormulaTextFont(prose, template.TextFont, MathTypeface.Value) };
+            }
+            if (fonts.Count >= 48) fonts.Remove(fonts.Keys.First());
             fonts.Add((scale, family), template);
         }
         return template with { };
@@ -39,7 +44,8 @@ internal sealed class MathFontFormulaView : Control
     private static readonly Regex FontCommand = new(
         @"\\(boldsymbol|mathbf|bm|mathbb|mathscr|mathfrak|mathsf)\b",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
-    private static readonly Regex Decorations = new(@"\\(boxed|underbrace|overbrace|underset|overset)\s*\{",
+    private static readonly Regex Decorations = new(
+        @"\\(?:(boxed|underbrace|overbrace|underset|overset|overrightarrow|overleftarrow|overleftrightarrow)|(x(?:left|right)arrow)\s*(?:\[([^\[\]]*)\])?)\s*\{",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly Color Marker = Color.FromArgb(1, 1, 2, 3);
     private static readonly Lazy<GlyphTypeface> MathTypeface = new(() =>
@@ -50,7 +56,9 @@ internal sealed class MathFontFormulaView : Control
     private readonly DrawingGroup _drawing;
     private readonly Rect _bounds;
     private readonly SolidColorBrush _ink;
-    private readonly List<string> _annotations = [];
+    private enum Decoration : byte { Box = 1, Underbrace, Overbrace, Below, Above, Right, Left, Both, LabelRight, LabelLeft }
+    private sealed record Annotation(Decoration Kind, MathFontFormulaView? Top, MathFontFormulaView? Bottom);
+    private readonly List<Annotation> _annotations = [];
     public int BoldGlyphCount { get; private set; }
     public int BlackboardGlyphCount { get; private set; }
     public int StyledGlyphCount { get; private set; }
@@ -61,8 +69,8 @@ internal sealed class MathFontFormulaView : Control
     {
         _ink = ink;
         var boxed = LatexRenderPolicy.IsBoxed(latex);
-        _formula = Prepare(Decorate(boxed ? latex[7..^1] : latex));
         _scale = scale;
+        _formula = Prepare(Decorate(boxed ? latex[7..^1] : latex));
         var parsed = WpfTeXFormulaParser.Instance.Parse(_formula);
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
@@ -125,11 +133,11 @@ internal sealed class MathFontFormulaView : Control
                     else if (IsDefaultInk(glyph.ForegroundBrush)) glyph.ForegroundBrush = _ink;
                     break;
                 case GeometryDrawing geometry:
-                    if (geometry.Brush is SolidColorBrush { Color: { A: 1, R: 8, G: >= 1 and <= 5 } color } &&
-                        color.B < _annotations.Count &&
+                    if (geometry.Brush is SolidColorBrush { Color: { A: 1, R: 8 } color } &&
+                        color.B < _annotations.Count && (byte)_annotations[color.B].Kind == color.G &&
                         geometry.Geometry is RectangleGeometry rectangle)
                     {
-                        group.Children[index] = DrawAnnotation(rectangle.Rect, color.G, _annotations[color.B]);
+                        group.Children[index] = DrawAnnotation(rectangle.Rect, _annotations[color.B]);
                         break;
                     }
                     if (geometry.Brush is not null &&
@@ -145,17 +153,38 @@ internal sealed class MathFontFormulaView : Control
         brush is SolidColorBrush solid && solid.Color == Marker;
 
     // 让 XamlMath 度量子式的实际宽高。仅在自己的 DrawingGroup 上把背景标志替换为细框或大括号。
-    private GeometryDrawing DrawDecoration(Rect bounds, int kind)
+    private GeometryDrawing DrawDecoration(Rect bounds, Decoration kind)
     {
         var pen = new Pen(_ink, _scale * .05);
-        if (kind == 1)
+        if (kind == Decoration.Box)
         {
             bounds.Inflate(_scale * .12, _scale * .14);
             return new GeometryDrawing(null, pen, new RectangleGeometry(bounds));
         }
-        var y = kind == 2 ? bounds.Bottom + _scale * .08 : bounds.Top - _scale * .08;
+        if (kind is Decoration.Right or Decoration.Left or Decoration.Both or Decoration.LabelRight or Decoration.LabelLeft)
+        {
+            var arrow = new StreamGeometry();
+            var center = kind is Decoration.LabelRight or Decoration.LabelLeft
+                ? bounds.Top + bounds.Height * .5 : bounds.Top - _scale * .24;
+            var head = Math.Min(bounds.Width * .33, _scale * .3);
+            using (var context = arrow.Open())
+            {
+                context.BeginFigure(new(bounds.Left, center), false, false);
+                context.LineTo(new(bounds.Right, center), true, false);
+                void Tip(double end, double inner)
+                {
+                    context.BeginFigure(new(inner, center - head * .5), false, false);
+                    context.LineTo(new(end, center), true, false);
+                    context.LineTo(new(inner, center + head * .5), true, false);
+                }
+                if (kind is not (Decoration.Left or Decoration.LabelLeft)) Tip(bounds.Right, bounds.Right - head);
+                if (kind is not (Decoration.Right or Decoration.LabelRight)) Tip(bounds.Left, bounds.Left + head);
+            }
+            return new GeometryDrawing(null, pen, arrow);
+        }
+        var y = kind == Decoration.Underbrace ? bounds.Bottom + _scale * .08 : bounds.Top - _scale * .08;
         var a = Math.Min(bounds.Width / 6, _scale * .16);
-        var b = kind == 2 ? a : -a;
+        var b = kind == Decoration.Underbrace ? a : -a;
         var x = bounds.Left;
         var mid = x + bounds.Width / 2;
         var line = new StreamGeometry();
@@ -172,21 +201,32 @@ internal sealed class MathFontFormulaView : Control
         return new GeometryDrawing(null, pen, line);
     }
 
-    private DrawingGroup DrawAnnotation(Rect basis, int kind, string label)
+    private DrawingGroup DrawAnnotation(Rect basis, Annotation annotation)
     {
         var group = new DrawingGroup();
-        if (kind is 1 or 2 or 3) group.Children.Add(DrawDecoration(basis, kind));
-        if (label.Length == 0) return group;
-        var script = new MathFontFormulaView(label, _scale * .7, _ink);
-        var gap = (kind is 2 or 3 ? .52 : .14) * _scale;
-        var y = kind is 2 or 4 ? basis.Bottom + gap : basis.Top - gap - script._bounds.Height;
-        var x = basis.Left + (basis.Width - script._bounds.Width) / 2;
-        var placed = new DrawingGroup
+        if (annotation.Kind is Decoration.LabelRight or Decoration.LabelLeft)
         {
-            Transform = new TranslateTransform(x - script._bounds.Left, y - script._bounds.Top)
-        };
-        placed.Children.Add(script._drawing);
-        group.Children.Add(placed);
+            var span = Math.Max(annotation.Top?._bounds.Width ?? 0, annotation.Bottom?._bounds.Width ?? 0);
+            var length = Math.Clamp(span + .24 * _scale, 1.2 * _scale, 16 * _scale);
+            basis.Inflate(Math.Max(0, length - basis.Width) * .5, 0);
+        }
+        if (annotation.Kind is not (Decoration.Above or Decoration.Below))
+            group.Children.Add(DrawDecoration(basis, annotation.Kind));
+        var gap = (annotation.Kind is Decoration.Underbrace or Decoration.Overbrace ? .52 : .14) * _scale;
+        void Place(MathFontFormulaView? script, bool below)
+        {
+            if (script == null) return;
+            var y = below ? basis.Bottom + gap : basis.Top - gap - script._bounds.Height;
+            var x = basis.Left + (basis.Width - script._bounds.Width) / 2;
+            var placed = new DrawingGroup
+            {
+                Transform = new TranslateTransform(x - script._bounds.Left, y - script._bounds.Top)
+            };
+            placed.Children.Add(script._drawing);
+            group.Children.Add(placed);
+        }
+        Place(annotation.Top, false);
+        Place(annotation.Bottom, true);
         return group;
     }
 
@@ -213,17 +253,27 @@ internal sealed class MathFontFormulaView : Control
             var end = EndOfGroup(latex, first);
             var kind = match.Groups[1].Value switch
             {
-                "boxed" => 1,
-                "underbrace" => 2,
-                "overbrace" => 3,
-                "underset" => 4,
-                _ => 5
+                "boxed" => Decoration.Box,
+                "underbrace" => Decoration.Underbrace,
+                "overbrace" => Decoration.Overbrace,
+                "underset" => Decoration.Below,
+                "overset" => Decoration.Above,
+                "overrightarrow" => Decoration.Right,
+                "overleftarrow" => Decoration.Left,
+                "overleftrightarrow" => Decoration.Both,
+                _ => match.Groups[2].Value == "xrightarrow" ? Decoration.LabelRight : Decoration.LabelLeft
             };
             var basis = latex[first..end];
             var label = "";
             at = end;
             while (at < latex.Length && char.IsWhiteSpace(latex[at])) at++;
-            if (kind is 4 or 5)
+            if (kind is Decoration.LabelRight or Decoration.LabelLeft)
+            {
+                label = basis[1..^1];
+                // 沿用排版器的数学轴，画一条与上、下标签同宽的矢量箭头。
+                basis = @"{\color[ARGB]{0,0,0,0}{\rightarrow}}";
+            }
+            else if (kind is Decoration.Below or Decoration.Above)
             {
                 if (at >= latex.Length || latex[at] != '{') throw new FormatException("标注缺少底项");
                 label = basis[1..^1];
@@ -231,7 +281,8 @@ internal sealed class MathFontFormulaView : Control
                 basis = latex[at..end];
                 at = end;
             }
-            else if (kind is 2 or 3 && at + 1 < latex.Length && latex[at] == (kind == 2 ? '_' : '^') &&
+            else if (kind is Decoration.Underbrace or Decoration.Overbrace && at + 1 < latex.Length &&
+                latex[at] == (kind == Decoration.Underbrace ? '_' : '^') &&
                 latex[at + 1] == '{')
             {
                 var labelEnd = EndOfGroup(latex, at + 1);
@@ -239,9 +290,21 @@ internal sealed class MathFontFormulaView : Control
                 at = labelEnd;
             }
             if (_annotations.Count >= 256) throw new FormatException("过多的公式标注");
-            output.Append(@"\,\colorbox[ARGB]{1,8,").Append(kind).Append(',').Append(_annotations.Count)
-                .Append('}').Append(basis).Append(@"\,");
-            _annotations.Add(label);
+            var isBelow = kind is Decoration.Underbrace or Decoration.Below;
+            MathFontFormulaView? Script(string text) =>
+                string.IsNullOrWhiteSpace(text) ? null : new MathFontFormulaView(text, _scale * .7, _ink);
+            var top = isBelow ? null : Script(label);
+            var bottom = Script(isBelow ? label : match.Groups[3].Value);
+            var padding = @"\,";
+            if (kind is Decoration.LabelRight or Decoration.LabelLeft)
+            {
+                var span = Math.Max(top?._bounds.Width ?? 0, bottom?._bounds.Width ?? 0);
+                if (span > 15.75 * _scale) throw new FormatException("箭头标注过长");
+                padding = string.Concat(Enumerable.Repeat(@"\,", (int)Math.Clamp(Math.Ceiling(3 * (span / _scale - .45)), 2, 48)));
+            }
+            output.Append(padding).Append(@"\colorbox[ARGB]{1,8,").Append((byte)kind).Append(',').Append(_annotations.Count)
+                .Append('}').Append(basis).Append(padding);
+            _annotations.Add(new Annotation(kind, top, bottom));
         }
         return output.Append(latex, at, latex.Length - at).ToString();
     }

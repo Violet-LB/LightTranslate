@@ -134,6 +134,15 @@
                                     </Button>
                                 </WrapPanel>
                                 <local:MathTextView x:Name="Translated" Role="Translation" ReadingScale="1.01" Visibility="Collapsed"/>
+                                <Button x:Name="Underline" Tag="Underline" Click="Action" Style="{StaticResource SideAction}"
+                                        HorizontalAlignment="Left" Margin="0,4,0,0" Visibility="Collapsed"
+                                        ToolTip="切换高亮和下划线。选文时按 Shift 点色点可直接画线。">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource Glyph}" Width="12" Height="13"
+                                              Data="M5 3V10 A6 6 0 0 0 17 10 V3 M3 20H19"/>
+                                        <TextBlock x:Name="LineAction" Text="只画下划线" Margin="5,0,0,0"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="FormulaSource" Tag="FormulaSource" Click="Action" Style="{StaticResource Soft}"
                                         HorizontalAlignment="Left" Margin="0,5,0,0" Padding="7,3" Visibility="Collapsed"
                                         ToolTip="放大原 PDF 这段内容，核对分式、上下标和符号。可另存一份圈画到笔记。">

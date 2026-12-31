@@ -72,14 +72,14 @@ public sealed partial class StudyLibrary
             foreach (var note in book.Annotations)
             {
                 token.ThrowIfCancellationRequested();
-                yield return new($"{note.KindName} {note.Label} {note.Quote} {note.MarginTranslation} {note.Comment}",
+                yield return new($"{note.KindName} {note.Label} {note.Quote} {note.MarginTranslation} {note.Comment} {note.Markup?.SearchText}",
                     note.Locator + " · " + note.KindName, Image: note.Id);
             }
             var notes = book.Notes.ToLookup(n => n.BlockId);
             foreach (var note in book.Notes)
             {
                 token.ThrowIfCancellationRequested();
-                yield return new($"{note.Comment} {note.Analysis} {note.Origin}", "段落笔记", note.BlockId);
+                yield return new($"{note.Comment} {note.Analysis} {note.Origin} {note.Markup?.SearchText}", "段落笔记", note.BlockId);
             }
             foreach (var block in book.Layout.Blocks)
             {

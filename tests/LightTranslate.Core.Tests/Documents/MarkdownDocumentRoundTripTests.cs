@@ -243,6 +243,36 @@ public sealed class MarkdownDocumentRoundTripTests
     }
 
     [Fact]
+    public void DisplayMathFencesAndEnvironmentsAreSkippedAndRoundTripVerbatim()
+    {
+        string[] formulas =
+        [
+            "```math\n\\frac{1}{2}\n```",
+            "~~~latex\n\\sqrt{d_k}\n~~~",
+            "\\begin{aligned}\ny &= a+b\\\\\ny &= c\n\\end{aligned}",
+            @"\begin{equation}\boxed{x_i}\end{equation}"
+        ];
+        var input = "Before.\n" + string.Join("\n", formulas) + "\nAfter.";
+        var layout = Parse(input);
+        var equations = layout.Blocks.Where(b => b.Kind == DocumentBlockKind.Formula).ToArray();
+        Assert.Equal(4, equations.Length);
+        Assert.Equal(formulas, equations.Select(e => e.Text));
+        Assert.All(equations, e => Assert.False(e.IsTranslatable));
+        Assert.Equal(2, layout.Blocks.Count(b => b.IsTranslatable));
+        var output = MarkdownDocumentWriter.Write(layout, DocumentExportContent.Bilingual);
+        Assert.All(formulas, f => Assert.Contains(f, output));
+        Assert.DoesNotContain("$$", output);
+    }
+
+    [Fact]
+    public void NonMathFencesAndUnclosedEnvironmentsStillKeepTheirOriginalContent()
+    {
+        var layout = Parse("```python\nvalue='$x$'\n```\n\n\\begin{document}\nBody.\n\\end{document}\n\n```math\nx + y");
+        Assert.Equal(2, layout.Blocks.Count(b => b.Kind == DocumentBlockKind.Code));
+        Assert.DoesNotContain(layout.Blocks, b => b.Kind == DocumentBlockKind.Formula);
+    }
+
+    [Fact]
     public void Write_FormulaBlock_KeepsMathVerbatim()
     {
         var layout = Parse("Body.\n");

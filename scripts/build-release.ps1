@@ -245,11 +245,22 @@ try {
             'setlocal DisableDelayedExpansion',
             'start "" /D "%~dp0app" "%~dp0app\LightTranslate.exe" --offline --annotate "%~dp0app\examples\Recall-example.pdf"'
         )
+        Set-Content -LiteralPath (Join-Path $installerDirectory 'Try-Margins.cmd') -Encoding Ascii -Value @(
+            '@echo off',
+            'setlocal DisableDelayedExpansion',
+            'if "%~1"=="" goto example',
+            'start "" /D "%~dp0app" "%~dp0app\LightTranslate.exe" --offline --margins "%~f1"',
+            'exit /b',
+            ':example',
+            'start "" /D "%~dp0app" "%~dp0app\LightTranslate.exe" --offline --margin-example'
+        )
         if (Test-Path -LiteralPath $guide) {
             Copy-Item -LiteralPath $guide -Destination (Join-Path $installerDirectory 'Reading.md')
             $images = Join-Path $installerDirectory 'images'
             New-Item -ItemType Directory -Force -Path $images | Out-Null
             Get-ChildItem -LiteralPath (Join-Path $projectRoot 'docs\images') -Filter 'study-*.png' |
+                ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $images }
+            Get-ChildItem -LiteralPath (Join-Path $projectRoot 'docs\images') -Filter 'margin-*.png' |
                 ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $images }
         }
     }

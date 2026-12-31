@@ -17,6 +17,23 @@ public static class MathTextParser
     // 只扩大显示和排版范围，不改变模型请求中的受保护片段，也不重写用户的源码。
     public static IReadOnlyList<MathTextPart> ParseForDisplay(string text) => Parse(text, forDisplay: true);
 
+    public static bool MayContainMath(string text) =>
+        text.AsSpan().IndexOfAny('$', '\\', (char)96) >= 0 || text.Contains("~~~", StringComparison.Ordinal);
+
+    public static bool HasDisplayFormula(string text) =>
+        MayContainMath(text) && ParseForDisplay(text).Any(p => p.Kind != MathTextKind.Text);
+
+    // 在公式条目中可以只写表达式。保留已有的分隔符和独立环境，避免二次套入 $$。
+    public static string AsFormulaEntry(string text)
+    {
+        var start = text.AsSpan().TrimStart();
+        if (start.IsEmpty || start[0] is '$' or (char)96 || start.StartsWith("~~~", StringComparison.Ordinal) ||
+            start.StartsWith(@"\(", StringComparison.Ordinal) || start.StartsWith(@"\[", StringComparison.Ordinal) ||
+            start.StartsWith(@"\\(", StringComparison.Ordinal) || start.StartsWith(@"\\[", StringComparison.Ordinal) ||
+            start.StartsWith(@"\begin{", StringComparison.Ordinal)) return text;
+        return "$$" + text + "$$";
+    }
+
     private static IReadOnlyList<MathTextPart> Parse(string text, bool forDisplay)
     {
         var parts = new List<MathTextPart>();
@@ -195,7 +212,8 @@ public static class MathTextParser
         if (end < 8) return false;
         var name = text[7..end];
         if (name.TrimEnd('*') is not ("equation" or "aligned" or "align" or "gather" or "gathered" or
-            "split" or "cases" or "matrix" or "pmatrix" or "bmatrix" or "Bmatrix" or "Vmatrix" or "vmatrix" or
+            "split" or "cases" or "dcases" or "multline" or "multlined" or "alignat" or "alignedat" or
+            "matrix" or "pmatrix" or "bmatrix" or "Bmatrix" or "Vmatrix" or "vmatrix" or
             "smallmatrix" or "array")) return false;
         var close = @"\end{" + name.ToString() + "}";
         var at = text[..Math.Min(text.Length, 8050)].IndexOf(close, StringComparison.Ordinal);

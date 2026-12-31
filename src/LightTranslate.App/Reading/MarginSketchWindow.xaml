@@ -54,6 +54,7 @@
             <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <ScrollViewer x:Name="CanvasView" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                           SizeChanged="ViewportChanged" PreviewMouseWheel="ZoomWheel" Margin="12,12,12,0"
+                          PreviewMouseDown="PanDown" PreviewMouseMove="PanMove" PreviewMouseUp="PanUp" LostMouseCapture="PanLost"
                           HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
                 <Border BorderBrush="{DynamicResource ReaderLine}" BorderThickness="1" Background="White">
                     <Grid x:Name="Surface" ClipToBounds="True" Width="1200" Height="740">
@@ -74,7 +75,7 @@
                     <Button Style="{StaticResource Small}" Content="+" Click="ZoomIn" ToolTip="放大" AutomationProperties.Name="放大画布"/>
                 </StackPanel>
                 <TextBlock x:Name="Status" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="0,0,8,0"
-                           Text="可用鼠标或手写笔。按住 Ctrl 滚轮缩放。"/>
+                           Text="Ctrl + 滚轮缩放，按住空格拖动平移。按 Shift 画正圆、正方形或对齐箭头。"/>
             </DockPanel>
         </Grid>
         <DockPanel Grid.Row="3" Margin="16,12,16,14">

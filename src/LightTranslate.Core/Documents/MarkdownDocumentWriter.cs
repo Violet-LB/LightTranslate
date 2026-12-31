@@ -67,7 +67,10 @@ public static class MarkdownDocumentWriter
             {
                 var formula = block.Text.Trim();
                 if (formula.StartsWith("$$", StringComparison.Ordinal) ||
-                    formula.StartsWith(@"\[", StringComparison.Ordinal))
+                    formula.StartsWith(@"\[", StringComparison.Ordinal) ||
+                    formula.StartsWith(@"\begin{", StringComparison.Ordinal) ||
+                    formula.StartsWith("```", StringComparison.Ordinal) ||
+                    formula.StartsWith("~~~", StringComparison.Ordinal))
                     builder.Append(formula).Append("\n\n");
                 else
                     builder.Append("$$\n").Append(formula).Append("\n$$\n\n");

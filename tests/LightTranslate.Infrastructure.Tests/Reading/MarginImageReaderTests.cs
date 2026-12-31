@@ -118,5 +118,12 @@ public sealed class MarginImageReaderTests
         using var result = SKBitmap.Decode(picture.Preview);
         Assert.Equal(SKColors.Red, result.GetPixel(0, 1));
         Assert.True(picture.IsValid());
+        var dib = bmp.ToArray();
+        Array.Clear(dib, 0, 14);
+        MarginImageReader.AddBitmapHeader(dib);
+        Assert.Equal(bmp, dib);
+        Assert.Throws<InvalidDataException>(() => MarginImageReader.AddBitmapHeader(dib[..^1]));
+        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(22), int.MinValue);
+        Assert.Throws<InvalidDataException>(() => MarginImageReader.AddBitmapHeader(dib));
     }
 }

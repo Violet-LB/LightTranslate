@@ -95,6 +95,8 @@
                         <local:MarginNoteTools x:Name="NoteTools" Margin="0,12,0,4" />
                         <TextBox x:Name="Comment" Style="{StaticResource Multiline}" TextBlock.LineHeight="24" FontSize="14.5" MinHeight="170" MaxHeight="260" MaxLength="20000"
                                  TextChanged="Comment_Changed" AutomationProperties.Name="我的笔记" />
+                        <local:MathTextView x:Name="FormulaPreview" Role="Translation" ReadingScale="0.95" Margin="0,7,0,0"
+                                            Visibility="Collapsed" AutomationProperties.Name="段落笔记公式预览"/>
                         <TextBlock x:Name="NoteState" Style="{StaticResource Quiet}" Margin="0,7,0,12" />
                         <Button x:Name="ShowEvidence" Tag="ShowEvidence" Style="{StaticResource Soft}" Click="Request_Click"
                                 Content="查看对照证据" Margin="0,0,0,7" Visibility="Collapsed" />

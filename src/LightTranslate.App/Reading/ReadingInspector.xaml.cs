@@ -26,6 +26,7 @@ public partial class ReadingInspector : UserControl
         InitializeComponent();
         Category.ItemsSource = ReadingNote.Categories;
         NoteTools.Attach(Comment);
+        NoteTools.AttachPreview(Comment, FormulaPreview);
         NoteTools.Commit = markup =>
         {
             if (_setting || _row is not { } row) return false;

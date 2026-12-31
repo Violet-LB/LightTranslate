@@ -38,7 +38,6 @@ public partial class ReadingWindow
         {
             if (_pdfAvailable) PagePreview.LocateAnnotation(note);
         };
-        PageNotes.FormulaPreview.FormulaCopyRequested += CopyFormula;
         PageNotes.ToMatrix.Visibility = PageNotes.CaptureToPad.Visibility = Show(Library is not null);
         PageNotes.MatrixRequested += async () => await ShowMatrixAsync();
         PageNotes.MaterialRequested += async () => await ChoosePadAsync();

@@ -29,7 +29,10 @@ public partial class MarginSketchWindow : Window
     private int _step;
     private bool _restoring;
     private Point? _start;
+    private (Point From, Point Offset, MouseButton Button)? _pan;
     private int _color;
+    private int _penColor;
+    private int _markerColor = 1;
     private string _tool = "Pen";
     private double _zoom = 1;
     private readonly Stroke[] _initial;
@@ -92,8 +95,10 @@ public partial class MarginSketchWindow : Window
 
     private void ChooseColor(int index)
     {
-        _color = index;
         if (_tool == "Erase") Pen.IsChecked = true;
+        _color = index;
+        if (_tool == "Marker") _markerColor = index;
+        else _penColor = index;
         foreach (Button button in Swatches.Children)
         {
             var selected = button == Swatches.Children[index];
@@ -108,8 +113,8 @@ public partial class MarginSketchWindow : Window
     {
         if (sender is not RadioButton { Tag: string tool }) return;
         _tool = tool;
-        if (tool == "Marker" && _color == 0) ChooseColor(1);
-        ConfigurePen();
+        if (tool == "Erase") { ConfigurePen(); return; }
+        ChooseColor(tool == "Marker" ? _markerColor : _penColor);
     }
 
     private void WeightChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -178,6 +183,8 @@ public partial class MarginSketchWindow : Window
 
     private void BeginShape(object sender, MouseButtonEventArgs e)
     {
+        // 自绘形状会拦截 InkCanvas 的默认点击。先把撤销和调色快捷键从图注交还给画布。
+        if (Caption.IsKeyboardFocusWithin) Paper.Focus();
         if (Paper.EditingMode != InkCanvasEditingMode.None || !Paper.CaptureMouse()) return;
         _start = e.GetPosition(Paper);
         e.Handled = true;
@@ -188,12 +195,32 @@ public partial class MarginSketchWindow : Window
         if (_start is not { } start) return;
         var pos = e.GetPosition(Paper);
         var end = new Point(Math.Clamp(pos.X, 0, Surface.Width), Math.Clamp(pos.Y, 0, Surface.Height));
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) end = Snap(start, end, _tool, Surface.Width, Surface.Height);
         Shape.Strokes.Clear();
         if ((end - start).Length > 3) Shape.Strokes.Add(MakeShape(start, end));
         e.Handled = true;
     }
 
     internal Stroke MakeShape(Point start, Point end) => MakeShape(_tool, start, end, Paper.DefaultDrawingAttributes);
+
+    internal static Point Snap(Point start, Point end, string tool, double width, double height)
+    {
+        var v = end - start;
+        if (v.Length < .01) return start;
+        if (tool is "Box" or "Ellipse")
+        {
+            var size = Math.Max(Math.Abs(v.X), Math.Abs(v.Y));
+            v = new Vector(Math.CopySign(size, v.X), Math.CopySign(size, v.Y));
+        }
+        else if (tool == "Arrow")
+        {
+            var angle = Math.Round(Math.Atan2(v.Y, v.X) / (Math.PI / 4)) * (Math.PI / 4);
+            v = new Vector(Math.Cos(angle), Math.Sin(angle)) * v.Length;
+        }
+        var xLimit = Math.Abs(v.X) < .0001 ? 1 : (v.X > 0 ? width - start.X : -start.X) / v.X;
+        var yLimit = Math.Abs(v.Y) < .0001 ? 1 : (v.Y > 0 ? height - start.Y : -start.Y) / v.Y;
+        return start + v * Math.Clamp(Math.Min(xLimit, yLimit), 0, 1);
+    }
 
     internal static Stroke MakeShape(string tool, Point start, Point end, DrawingAttributes attributes)
     {
@@ -245,19 +272,70 @@ public partial class MarginSketchWindow : Window
     }
 
     private void ViewportChanged(object sender, SizeChangedEventArgs e) => Zoom(_zoom);
-    private void ZoomOut(object sender, RoutedEventArgs e) => Zoom(_zoom / 1.25);
-    private void ZoomIn(object sender, RoutedEventArgs e) => Zoom(_zoom * 1.25);
-    private void ZoomFit(object sender, RoutedEventArgs e) => Zoom(1);
+    private void ZoomOut(object sender, RoutedEventArgs e) => ZoomAt(_zoom / 1.25);
+    private void ZoomIn(object sender, RoutedEventArgs e) => ZoomAt(_zoom * 1.25);
+    private void ZoomFit(object sender, RoutedEventArgs e) => ZoomAt(1);
+
+    internal void ZoomAt(double value, Point? pointer = null)
+    {
+        if (_start != null || _pan != null || Paper.IsMouseCaptured) return;
+        CanvasView.UpdateLayout();
+        var cursor = pointer ?? new Point(CanvasView.ViewportWidth / 2, CanvasView.ViewportHeight / 2);
+        var focus = CanvasView.TranslatePoint(cursor, Surface);
+        Zoom(value);
+        CanvasView.UpdateLayout();
+        var delta = Surface.TranslatePoint(focus, CanvasView) - cursor;
+        CanvasView.ScrollToHorizontalOffset(Math.Clamp(CanvasView.HorizontalOffset + delta.X, 0, CanvasView.ScrollableWidth));
+        CanvasView.ScrollToVerticalOffset(Math.Clamp(CanvasView.VerticalOffset + delta.Y, 0, CanvasView.ScrollableHeight));
+    }
 
     private void ZoomWheel(object sender, MouseWheelEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Control || _start != null) return;
-        var point = e.GetPosition(Surface);
-        var cursor = e.GetPosition(CanvasView);
-        Zoom(_zoom * (e.Delta > 0 ? 1.25 : .8));
-        CanvasView.ScrollToHorizontalOffset(point.X * Scale.ScaleX - cursor.X);
-        CanvasView.ScrollToVerticalOffset(point.Y * Scale.ScaleY - cursor.Y);
+        ZoomAt(_zoom * (e.Delta > 0 ? 1.25 : .8), e.GetPosition(CanvasView));
         e.Handled = true;
+    }
+
+    private void PanDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_pan != null || _start != null || Paper.IsMouseCaptured ||
+            e.ChangedButton != MouseButton.Middle && !(e.ChangedButton == MouseButton.Left && Keyboard.IsKeyDown(Key.Space)))
+            return;
+        e.Handled = true;
+        if (!CanvasView.CaptureMouse()) return;
+        _pan = (e.GetPosition(CanvasView), new Point(CanvasView.HorizontalOffset, CanvasView.VerticalOffset), e.ChangedButton);
+        CanvasView.ForceCursor = true;
+        CanvasView.Cursor = Cursors.SizeAll;
+    }
+
+    private void PanMove(object sender, MouseEventArgs e)
+    {
+        if (_pan is not { } pan) return;
+        if (pan.Button == MouseButton.Left && e.LeftButton != MouseButtonState.Pressed ||
+            pan.Button == MouseButton.Middle && e.MiddleButton != MouseButtonState.Pressed)
+        {
+            CanvasView.ReleaseMouseCapture();
+            return;
+        }
+        var delta = e.GetPosition(CanvasView) - pan.From;
+        CanvasView.ScrollToHorizontalOffset(pan.Offset.X - delta.X);
+        CanvasView.ScrollToVerticalOffset(pan.Offset.Y - delta.Y);
+        e.Handled = true;
+    }
+
+    private void PanUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_pan?.Button != e.ChangedButton) return;
+        CanvasView.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void PanLost(object sender, MouseEventArgs e)
+    {
+        if (_pan == null || CanvasView.IsMouseCaptured) return;
+        _pan = null;
+        CanvasView.ForceCursor = false;
+        CanvasView.ClearValue(CursorProperty);
     }
 
     internal MarginPicture Snapshot()
@@ -325,15 +403,26 @@ public partial class MarginSketchWindow : Window
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        // 拖动未松手时不要改变正在画的形状，也不要在预览笔画落纸前保存。
+        if ((_start != null || _pan != null) && e.Key != Key.Escape)
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape)
         {
-            if (_start != null) Paper.ReleaseMouseCapture();
+            if (_pan != null) CanvasView.ReleaseMouseCapture();
+            else if (_start != null) Paper.ReleaseMouseCapture();
             else Close();
         }
         else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) Save_Click(sender, e);
         else if (Caption.IsKeyboardFocusWithin) return;
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Add or Key.OemPlus) ZoomAt(_zoom * 1.25);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Subtract or Key.OemMinus) ZoomAt(_zoom / 1.25);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.D0 or Key.NumPad0) ZoomAt(1);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z) MoveStep(-1);
-        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Y) MoveStep(1);
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Y ||
+            Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z) MoveStep(1);
         else if (Keyboard.Modifiers != ModifierKeys.None) return;
         else if (e.Key is >= Key.D1 and <= Key.D6) ChooseColor(e.Key - Key.D1);
         else if (e.Key == Key.P) Pen.IsChecked = true;
@@ -342,6 +431,7 @@ public partial class MarginSketchWindow : Window
         else if (e.Key == Key.R) Box.IsChecked = true;
         else if (e.Key == Key.A) Arrow.IsChecked = true;
         else if (e.Key == Key.E) Erase.IsChecked = true;
+        else if (e.Key == Key.Space && CanvasView.IsMouseOver) { e.Handled = true; return; }
         else return;
         e.Handled = true;
     }

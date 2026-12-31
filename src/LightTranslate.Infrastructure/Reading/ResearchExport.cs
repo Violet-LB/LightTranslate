@@ -51,9 +51,7 @@ public static partial class NotebookExport
             if (!string.IsNullOrWhiteSpace(item.Table)) yield return new(Format.Grid, PaperRecord.WithCitations(item));
             if (!string.IsNullOrWhiteSpace(item.Body))
             {
-                var body = item.Kind == NoteElement.Formula && !item.Body.TrimStart().StartsWith('$')
-                    && !item.Body.TrimStart().StartsWith(@"\[", StringComparison.Ordinal)
-                    ? "$$" + item.Body + "$$" : item.Body;
+                var body = item.Kind == NoteElement.Formula ? MathTextParser.AsFormulaEntry(item.Body) : item.Body;
                 if (lecture)
                 {
                     // 把串讲各步转成原生大纲项，个人笔记、引句和出处仍是可编辑段落。
@@ -126,14 +124,16 @@ public static partial class NotebookExport
                             using var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write);
                             created.Add(output);
                             stream.Write(part.Png);
-                            result.Append("![原图](").Append(Uri.EscapeDataString(Path.GetFileName(assets))).Append('/').Append(name).AppendLine(")");
+                            var alt = part.Text is "笔记配图" or "手写笔记" ? part.Text : "原图";
+                            result.Append("![").Append(alt).Append("](").Append(Uri.EscapeDataString(Path.GetFileName(assets))).Append('/').Append(name).AppendLine(")");
                         }
                         else if (part.Style == Format.Grid)
                         {
                             var rows = TableCells(part.Text);
                             for (var i = 0; i < rows.Length; i++)
                             {
-                                result.Append("| ").Append(string.Join(" | ", rows[i].Select(c => c.Replace("|", @"\|")))).AppendLine(" |");
+                                result.Append("| ").Append(string.Join(" | ", rows[i].Select(c =>
+                                    ReadingNoteWriter.MarkdownFragment(c).Replace("|", @"\|")))).AppendLine(" |");
                                 if (i == 0) result.Append('|').AppendLine(string.Concat(Enumerable.Repeat(" --- |", rows[0].Length)));
                             }
                         }
@@ -144,8 +144,8 @@ public static partial class NotebookExport
                                 Format.Title => "# ", Format.Section => "## ", Format.Heading => "### ",
                                 Format.Quote => "> ", _ => ""
                             };
-                            result.Append(prefix).AppendLine(part.Style == Format.Quote
-                                ? part.Text.ReplaceLineEndings("\n> ") : part.Text);
+                            var text = ReadingNoteWriter.MarkdownFragment(part.Text);
+                            result.Append(prefix).AppendLine(part.Style == Format.Quote ? text.ReplaceLineEndings("\n> ") : text);
                         }
                         result.AppendLine();
                     }

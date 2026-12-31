@@ -66,6 +66,17 @@ internal static class PageNoteChecks
         check(editor.Entries.Items.Count == 0 && editor.Empty.IsVisible, "原页笔记筛选无结果提示");
         click(editor.ResetFilter);
         check(editor.Entries.Items.Count == 2 && editor.Active?.Kind == AnnotationKind.Table, "清空筛选保留编辑位置");
+        var originalData = new DataObject();
+        originalData.SetData("PNG", new MemoryStream(editor.Annotations.First().Image, false));
+        check(editor.NoteTools.TryPaste(true, originalData), "原页批注单独粘贴配图");
+        finish(editor.NoteTools.Import);
+        var attached = editor.Active!.Markup?.Pictures.Single();
+        check(attached != null && editor.NoteTools.Photo.Source != null, "原图与配图分开显示");
+        var initialText = editor.Comment.Text;
+        editor.Comment.Text = @"\begin{aligned}R &= \frac{8}{10}\end{aligned}";
+        until(() => editor.FormulaPreview.IsVisible && editor.FormulaPreview.RenderedFormulaCount == 1, "原页笔记直接预览多行公式环境");
+        editor.Comment.Text = initialText;
+        check(!editor.FormulaPreview.IsVisible, "恢复普通批注立即清理公式");
         var prior = editor.Active!;
         click(editor.Recrop);
         check(editor.Recropping == prior.Id && preview.Region.IsChecked == true, "重裁定位当前图文并切到框选");
@@ -77,6 +88,9 @@ internal static class PageNoteChecks
         click(editor.UndoCrop);
         check(editor.Active!.Image.SequenceEqual(prior.Image) && editor.Active.Bounds == prior.Bounds &&
             editor.Active.Comment.EndsWith("保留新编辑。"), "撤销重裁不回退之后的评论");
+        check(editor.Active.Markup?.Pictures.Single().Id == attached?.Id, "重裁和撤销重裁保留外加配图");
+        click(editor.NoteTools.Remove);
+        check(editor.Active.Markup == null && editor.Active.Image.SequenceEqual(prior.Image), "只移出配图，保留原截图");
         editor.Comment.Text = prior.Comment;
         ClickRegion(210, 480, AnnotationKind.Equation, "召回率的分母是真实正例总数。模型 B 的召回率是 8 / 10 = 80%。");
         using (var equation = SkiaSharp.SKBitmap.Decode(editor.Active!.Image))
