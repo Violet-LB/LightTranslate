@@ -224,6 +224,7 @@ public partial class MethodWorkspace
             return;
         }
         if (Keyboard.FocusedElement is TextBox or ComboBox || !Ready) return;
+        if (Keyboard.FocusedElement is MathTextView && (Keyboard.Modifiers & ModifierKeys.Control) != 0) return;
         if (Keyboard.FocusedElement is ButtonBase && e.Key is Key.Space or Key.Enter) return;
         switch (e.Key)
         {

@@ -97,7 +97,7 @@
             </Grid.ColumnDefinitions>
             <!-- 左栏只定位，不改变正文顺序。 -->
             <Border x:Name="Navigation" Background="{DynamicResource ReaderPanel}" BorderBrush="{DynamicResource ReaderLine}"
-                    BorderThickness="0,0,1,0" Padding="14,15,14,13">
+                    BorderThickness="0,0,1,0" Padding="14,15,14,13" SizeChanged="Navigation_SizeChanged">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -118,8 +118,9 @@
                             <Path Style="{StaticResource Glyph}" Data="{StaticResource IClose}" Width="11" Height="11" Margin="0" />
                         </Button>
                     </Grid>
-                    <StackPanel Grid.Row="1">
-                        <TextBlock Text="定位" Style="{StaticResource Quiet}" FontWeight="Medium" Margin="9,0,0,6" />
+                    <Expander Grid.Row="1" x:Name="LocationGroup" Header="定位" FontSize="12" IsExpanded="True"
+                              Margin="2,0,2,6" Foreground="{DynamicResource ReaderSubtle}" ToolTip="按章节内容和标记定位">
+                        <StackPanel Margin="-2,6,-2,0">
                             <RadioButton x:Name="FilterData" GroupName="Filter" Tag="Data" Style="{StaticResource Switch}"
                                          Checked="Filter_Checked" HorizontalContentAlignment="Stretch" Padding="8,6" Margin="1">
                                 <DockPanel>
@@ -161,8 +162,9 @@
                                     <TextBlock Text="待核对" />
                                 </DockPanel>
                             </RadioButton>
-                        <Border Style="{StaticResource Rule}" Margin="5,12,5,12" />
-                    </StackPanel>
+                            <Border Style="{StaticResource Rule}" Margin="5,10,5,6" />
+                        </StackPanel>
+                    </Expander>
                     <StackPanel Grid.Row="2" Margin="0,0,0,9">
                         <Border BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1">
                             <UniformGrid Rows="1" Columns="3">
@@ -174,7 +176,19 @@
                                              Checked="Filter_Checked" Style="{StaticResource Segment}" Padding="3,4" />
                             </UniformGrid>
                         </Border>
-                        <TextBlock x:Name="ResultsLabel" Style="{StaticResource Quiet}" Margin="7,11,2,0"/>
+                        <ComboBox x:Name="NoteFilter" Visibility="Collapsed" MinHeight="28" Padding="7,3" Margin="2,9,2,0"
+                                  FontSize="12.5" AutomationProperties.Name="按记号、颜色或图片筛选笔记"
+                                  SelectionChanged="NoteFilter_Changed">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Fill="{Binding Tint}" Visibility="{Binding ShowColor}" Width="11" Height="11" Margin="0,0,7,0"/>
+                                        <TextBlock Text="{Binding Title}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock x:Name="ResultsLabel" Style="{StaticResource Quiet}" Margin="7,8,2,0"/>
                     </StackPanel>
 
                     <ListBox Grid.Row="3" x:Name="Links" Background="Transparent" BorderThickness="0"
@@ -185,12 +199,39 @@
                             <DataTemplate>
                                 <StackPanel Margin="10,8,8,8">
                                     <DockPanel Margin="0,0,0,4">
+                                        <Ellipse Fill="{Binding Tint}" Visibility="{Binding ShowColor}" Width="9" Height="9" Margin="0,0,5,0"/>
                                         <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="{DynamicResource ReaderSubtle}" />
-                                        <TextBlock Text="{Binding Description}" HorizontalAlignment="Right" FontSize="11"
+                                        <TextBlock Text="{Binding Description}" HorizontalAlignment="Right" FontSize="11" TextTrimming="CharacterEllipsis"
                                                    Visibility="{Binding ShowDescription}" Foreground="{DynamicResource ReaderAccent}" />
                                     </DockPanel>
-                                    <TextBlock Text="{Binding Preview}" TextTrimming="CharacterEllipsis" MaxHeight="40" LineHeight="20"
-                                               FontSize="13" TextWrapping="Wrap" ToolTip="{Binding Preview}" />
+                                    <ContentControl Content="{Binding}" Focusable="False" HorizontalContentAlignment="Stretch"
+                                                    ToolTip="{Binding Preview}">
+                                        <ContentControl.Style>
+                                            <Style TargetType="ContentControl">
+                                                <Setter Property="ContentTemplate">
+                                                    <Setter.Value>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Preview}" TextTrimming="CharacterEllipsis"
+                                                                       MaxHeight="40" LineHeight="20" FontSize="13" TextWrapping="Wrap"/>
+                                                        </DataTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding MathPreview}" Value="True">
+                                                        <Setter Property="ContentTemplate">
+                                                            <Setter.Value>
+                                                                <DataTemplate>
+                                                                    <local:MathTextView Text="{Binding Preview}" Role="Translation"
+                                                                                        IsHitTestVisible="False" Focusable="False" ReadingScale=".84"
+                                                                                        LineFactor=".89" EnableFormulaInteraction="False" MaxHeight="82"/>
+                                                                </DataTemplate>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ContentControl.Style>
+                                    </ContentControl>
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

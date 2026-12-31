@@ -45,15 +45,16 @@ public static class NoteSources
         var haystack = Kind(item) + " " + (includeBody ? item.SearchText : $"{item.Source} {item.Locator} {item.Title}");
         return terms.All(word => word switch
         {
-            "图" or "插图" => item.Panels.Count > 0 || item.OriginKind == AnnotationKind.Figure ||
+            "图" or "插图" => item.Panels.Count > 0 || item.Markup?.Pictures.Count > 0 || item.OriginKind == AnnotationKind.Figure ||
                 item.OriginKind is null && item.Image != null && item.Locator.Contains("插图"),
             "表" or "表格" => item.Table.Length > 0 || item.OriginKind == AnnotationKind.Table || item.Locator.Contains("表格"),
             "式" or "公式" => item.Kind == NoteElement.Formula || item.OriginKind == AnnotationKind.Equation ||
                 item.Locator.Contains("公式") || item.Body.Contains('$'),
             "字" or "字符" => item.OriginKind == AnnotationKind.Character || item.Locator.Contains("字符"),
-            "批注" => item.Paper != Guid.Empty && !string.IsNullOrWhiteSpace(item.Body),
+            "批注" => item.Paper != Guid.Empty && (!string.IsNullOrWhiteSpace(item.Body) || item.Markup is { IsEmpty: false }),
+            "手写" => item.Ink != null || item.Markup?.Pictures.Any(p => p.Strokes != null) == true,
             "引" or "原句" or "摘录" => item.Kind == NoteElement.Excerpt && item.Quote.Length > 0,
-            "图表" => item.IsVisual || item.Table.Length > 0,
+            "图表" => item.IsVisual || item.Markup?.Pictures.Count > 0 || item.Table.Length > 0,
             _ => haystack.Contains(word, StringComparison.OrdinalIgnoreCase)
         });
     }

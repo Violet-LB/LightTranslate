@@ -27,6 +27,8 @@ public sealed record NoteItem
     public AnnotationKind? OriginKind { get; init; }
     public byte[]? Image { get; init; }
     public HandwrittenPage? Ink { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MarginMarkup? Markup { get; init; }
     public string? MethodSlot { get; init; }
     public MethodArchive? GuideArchive { get; init; }
     public IReadOnlyList<NoteItem> Panels { get; init; } = [];
@@ -43,10 +45,11 @@ public sealed record NoteItem
     public string Summary => !string.IsNullOrWhiteSpace(Title) ? Title :
         ReadingGuide.Snippet(FirstText(Body, Quote, Table, KindLabel), length: 52);
     public string Citation => string.Join("　", new[] { Source, Locator }.Where(s => s.Length > 0));
-    public bool HasContent => Ink != null || IsVisual || FirstText(Body, Title, Quote, Translation, Table, Context, Source).Length > 0;
+    public bool HasContent => Markup is { IsEmpty: false } || Ink != null || IsVisual ||
+        FirstText(Body, Title, Quote, Translation, Table, Context, Source).Length > 0;
     public override string ToString() => Summary;
     public string SearchText => $"{(Ink == null ? "" : "手写笔记 ")}{Title} {Body} {Quote} {Translation} {Context} {Table} {Citation} " +
-        string.Join(" ", Panels.Select(p => p.SearchText)) + " " +
+        Markup?.SearchText + " " + string.Join(" ", Panels.Select(p => p.SearchText)) + " " +
         string.Join(" ", Citations.Select(c => c.Mark + " " + c.Material.SearchText));
 
     public static NoteItem Group(IEnumerable<NoteItem> figures)

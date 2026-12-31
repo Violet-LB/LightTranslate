@@ -51,12 +51,15 @@ public partial class ReadingWindow : Window
     {
         _services = services;
         InitializeComponent();
+        PrepareNoteFilter();
         ConnectMargins();
         ConnectMethod();
         PictureDetail.Attach(Margins.PictureFrame, Margins.PicturePreview, Margins.Comment,
-            () => $"第 {Margins.CurrentPage} 页　·　{Margins.Selected?.Label}", () => Margins.PicturePreview.Tag as byte[]);
+            () => $"第 {Margins.CurrentPage} 页　·　{Margins.Selected?.Label}", () => Margins.PicturePreview.Tag as byte[],
+            Margins.NoteTools);
         PictureDetail.Attach(PageNotes.ImagePaper, PageNotes.Crop, PageNotes.Comment,
-            () => $"第 {PageNotes.Active?.Page} 页　·　{PageNotes.Active?.DisplayLabel}", () => PageNotes.Active?.Image);
+            () => $"第 {PageNotes.Active?.Page} 页　·　{PageNotes.Active?.DisplayLabel}", () => PageNotes.Active?.Image,
+            PageNotes.NoteTools);
         if (LocalOnly)
         {
             Home.SelectionState.Visibility = Home.Preferences.Visibility = Visibility.Collapsed;
@@ -183,6 +186,7 @@ public partial class ReadingWindow : Window
                 if (CanReplace()) LoadSnapshot(ReadingSnapshot.Example());
                 break;
             case "MethodExample": await ShowMethodExampleAsync(); break;
+            case "MarginExample": await ShowMarginExampleAsync(); break;
             case "NoteExample":
                 var example = Path.Combine(AppContext.BaseDirectory, "examples", "Recall-example.pdf");
                 var previous = _snapshot;
@@ -309,6 +313,7 @@ public partial class ReadingWindow : Window
         SelectionBar.Visibility = Visibility.Collapsed;
         _filePath = file;
         _savedWrite = LastWrite(file);
+        _savedVersion = snapshot.Version;
         _dirty = file.Length == 0 && snapshot.Notes.Count > 0 && !snapshot.IsExample;
         _focus = _peek = false;
         _writing = false;
@@ -328,6 +333,7 @@ public partial class ReadingWindow : Window
         _terms.Clear();
         _terms.AddRange(snapshot.Glossary);
         _rows = prepared.Rows;
+        NoteFilter.SelectedIndex = 0;
         Ruler.SetRows(_rows);
         BuildConnections(prepared.Connections, snapshot.PinnedBlockId);
         Paragraphs.ItemsSource = _rows;
@@ -415,8 +421,11 @@ public partial class ReadingWindow : Window
             : $"{kind}    ·    {_rows.Count} 段    ·    已译 {translated} / {pending}    ·    {saved}";
     }
 
+    private long _contentVersion;
+
     private void SetDirty()
     {
+        _contentVersion++;
         PlanSave(true);
         if (_dirty) return;
         _dirty = true;
@@ -668,6 +677,7 @@ public partial class ReadingWindow : Window
 
     private bool CanReplace()
     {
+        if (!ImagesReady()) return false;
         if (!Methods.TryClose()) return false;
         if (Busy || !MayLeaveCorrections()) return false;
         if (FlushStudy()) return true;
@@ -684,6 +694,7 @@ public partial class ReadingWindow : Window
     {
         if (!Methods.TryClose()) return false;
         if (_closing) return true;
+        if (!ImagesReady()) return false;
         if (!MayLeaveCorrections()) return false;
         if (FlushStudy() && !Busy) return true;
         if (!_dirty && !Busy && !_rows.Any(HasDraft)) return true;

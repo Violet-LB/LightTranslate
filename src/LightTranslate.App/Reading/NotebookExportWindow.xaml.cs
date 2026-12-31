@@ -14,13 +14,16 @@ public partial class NotebookExportWindow : Window
     private readonly ReadingSnapshot _book;
     private readonly PageAnnotation? _active;
     private readonly PageAnnotation[] _matches;
+    private readonly ReadingNote[] _matchedNotes;
     private bool _ready;
 
-    internal NotebookExportWindow(ReadingSnapshot book, PageAnnotation? active, PageAnnotation[] matches, bool filtered)
+    internal NotebookExportWindow(ReadingSnapshot book, PageAnnotation? active, PageAnnotation[] matches, bool filtered,
+        ReadingNote[]? matchedNotes = null)
     {
         _book = Selected = book;
         _active = active;
         _matches = matches;
+        _matchedNotes = matchedNotes ?? [];
         InitializeComponent();
         if (SystemParameters.WorkArea is { Width: > 0, Height: > 0 } area)
         {
@@ -29,7 +32,7 @@ public partial class NotebookExportWindow : Window
         }
         Current.Visibility = active is null ? Visibility.Collapsed : Visibility.Visible;
         Matches.Visibility = matches.Length == 0 || matches.Length == book.Annotations.Count ? Visibility.Collapsed : Visibility.Visible;
-        Matches.Content = $"当前筛选的 {matches.Length} 条";
+        Matches.Content = $"当前筛选的 {matches.Length + _matchedNotes.Length} 条";
         KeepImages.Content = $"原页图文（{book.Annotations.Count}）";
         KeepNotes.Content = $"段落摘录（{book.Notes.Count}）";
         KeepTerms.Content = $"本文术语（{book.Glossary.Count}）";
@@ -63,19 +66,34 @@ public partial class NotebookExportWindow : Window
         FormatTip.Text = IsFeishu ? "单文件内嵌原图。导入飞书云文档后可编辑文字，并通过标题定位图表。" :
             Extension == ".md" ? "图片保存在同名资源目录，移动时请一并带走。" :
             Extension == ".pdf" ? "保留版面和原图，适合归档、打印与传阅。" :
-            "可编辑的 Word 笔记，原图放在正文中，保留 LaTeX 源码。";
+            "可编辑的 Word 正文。配图和公式内嵌，公式源码保存在图片说明中。";
+        var subset = !entire && Current.IsChecked != true;
         Selected = _book with
         {
             Annotations = entire ? KeepImages.IsChecked == true ? _book.Annotations : [] :
                 Current.IsChecked == true && _active is not null ? [_active] : _matches,
-            Notes = !entire || KeepNotes.IsChecked != true ? [] : KeepAnalysis.IsChecked == true ? _book.Notes :
+            Notes = subset ? _matchedNotes : !entire || KeepNotes.IsChecked != true ? [] : KeepAnalysis.IsChecked == true ? _book.Notes :
                 _book.Notes.Select(n => n with { Analysis = "" }).ToArray(),
             Glossary = entire && KeepTerms.IsChecked == true ? _book.Glossary : []
         };
+        var pictures = Selected.Notes.Sum(n => n.Markup?.Pictures.Count ?? 0) +
+            Selected.Annotations.Sum(n => n.Markup?.Pictures.Count ?? 0);
+        KeepPictures.Visibility = pictures > 0 ? Visibility.Visible : Visibility.Collapsed;
+        KeepPictures.Content = $"保留配图和手写（{pictures}）";
+        if (pictures > 0 && KeepPictures.IsChecked != true)
+        {
+            Selected = Selected with
+            {
+                Annotations = Selected.Annotations.Select(a => a with { Markup = a.Markup?.WithoutPictures() }).ToArray(),
+                Notes = Selected.Notes.Select(n => n with { Markup = n.Markup?.WithoutPictures() }).ToArray()
+            };
+            pictures = 0;
+        }
         var count = Selected.Annotations.Count;
         var notes = Selected.Notes.Count;
         var terms = Selected.Glossary.Count;
-        Summary.Text = $"{count} 张原图    {notes} 条摘录    {terms} 组术语";
+        Summary.Text = $"{count} 张原图    {notes} 条摘录    {terms} 组术语" +
+            (pictures > 0 ? $"    {pictures} 张配图" : "");
         Confirm.Content = IsFeishu ? "保存飞书版 .docx" : "选择保存位置";
         Confirm.IsEnabled = count + notes + terms > 0;
         Pages.ItemsSource = null;
@@ -159,7 +177,8 @@ public sealed class NotebookPreview : Decorator
             Child = new Border { Background = System.Windows.Media.Brushes.White, Padding = new Thickness(5), Child = picture };
             return;
         }
-        if (part.Style is Format.Text or Format.Quote && (part.Text.Contains('$') || part.Text.Contains(@"\[")))
+        if (part.Style is Format.Text or Format.Quote &&
+            Core.Text.MathTextParser.ParseForDisplay(part.Text).Any(p => p.Kind != Core.Text.MathTextKind.Text))
         {
             Child = new MathTextView { Text = part.Text, ReadingScale = .94, Role = ReadingRole.Translation };
             return;

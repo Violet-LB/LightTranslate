@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
+using LightTranslate.Core.Text;
 using static LightTranslate.Infrastructure.Reading.NotebookExport;
 
 namespace LightTranslate.Infrastructure.Reading;
@@ -17,7 +18,7 @@ internal static partial class NotebookWordWriter
     private static readonly XNamespace Pic = "http://schemas.openxmlformats.org/drawingml/2006/picture";
     private const string WordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
 
-    public static void Write(Stream file, Part[] parts, CancellationToken token)
+    public static void Write(Stream file, Part[] parts, CancellationToken token, NoteMathLayout? math = null)
     {
         using var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true);
         var types = new XElement(Types + "Types",
@@ -32,20 +33,26 @@ internal static partial class NotebookWordWriter
             Link("styles", "styles", "styles.xml"), Link("footer", "footer", "footer1.xml"));
         var body = new XElement(W + "body");
         var imageIndex = 0;
+        XElement AttachImage(Part image, bool inline = false)
+        {
+            var id = ++imageIndex;
+            var path = $"media/region-{id}.png";
+            links.Add(Link("pic" + id, "image", path));
+            using (var entry = zip.CreateEntry("word/" + path, CompressionLevel.NoCompression).Open())
+                entry.Write(image.Png!);
+            if (!inline) return Picture(image, id);
+            var scale = Math.Min(.25, Math.Min(320d / image.Width, 38d / image.Height));
+            return Picture(image, id, (image.Width * scale, image.Height * scale)).Element(W + "r")!;
+        }
         var sections = parts.Any(p => p.Style == Format.Section);
         for (var i = 0; i < parts.Length; i++)
         {
             var part = parts[i];
             var keep = KeepWithFollowing(parts, i);
             token.ThrowIfCancellationRequested();
-            if (part.Png is { } image)
+            if (part.Png != null)
             {
-                var id = ++imageIndex;
-                var path = $"media/region-{id}.png";
-                links.Add(Link("pic" + id, "image", path));
-                using (var entry = zip.CreateEntry("word/" + path, CompressionLevel.NoCompression).Open())
-                    entry.Write(image);
-                var picture = Picture(part, id);
+                var picture = AttachImage(part);
                 if (keep) picture.Element(W + "pPr")!.Element(W + "pStyle")!.AddAfterSelf(new XElement(W + "keepNext"));
                 body.Add(picture);
                 continue;
@@ -59,15 +66,34 @@ internal static partial class NotebookWordWriter
             var paragraph = new XElement(W + "p", new XElement(W + "pPr", Val("pStyle", style),
                 keep ? new XElement(W + "keepNext") : null,
                 part.Text.Length < 280 ? new XElement(W + "keepLines") : null));
-            var lines = Clean(part.Text).ReplaceLineEndings("\n").Split('\n');
-            foreach (var line in lines)
+            void WriteText(string text)
             {
-                var run = new XElement(W + "r");
-                if (paragraph.Elements(W + "r").Any()) run.Add(new XElement(W + "br"));
-                run.Add(new XElement(W + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), line));
-                paragraph.Add(run);
+                var lines = Clean(text).ReplaceLineEndings("\n").Split('\n');
+                for (var j = 0; j < lines.Length; j++)
+                {
+                    var run = new XElement(W + "r");
+                    if (j > 0) run.Add(new XElement(W + "br"));
+                    run.Add(new XElement(W + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), lines[j]));
+                    paragraph.Add(run);
+                }
             }
-            body.Add(paragraph);
+            if (math == null || part.Style is not (Format.Quote or Format.Text)) WriteText(part.Text);
+            else foreach (var piece in MathTextParser.ParseForDisplay(part.Text))
+                {
+                    if (piece.Kind == MathTextKind.Text || math.Formula(piece) is not { } formula)
+                    {
+                        WriteText(piece.Source);
+                        continue;
+                    }
+                    if (piece.Kind == MathTextKind.InlineMath) paragraph.Add(AttachImage(formula, true));
+                    else
+                    {
+                        if (paragraph.Elements(W + "r").Any()) body.Add(paragraph);
+                        body.Add(AttachImage(formula));
+                        paragraph = new XElement(W + "p", new XElement(paragraph.Element(W + "pPr")!));
+                    }
+                }
+            if (paragraph.Elements(W + "r").Any()) body.Add(paragraph);
         }
         body.Add(new XElement(W + "sectPr",
             new XElement(W + "footerReference", new XAttribute(W + "type", "default"), new XAttribute(R + "id", "footer")),

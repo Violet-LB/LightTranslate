@@ -20,14 +20,42 @@ public sealed class PdfTextLayer
 {
     public static readonly PdfTextLayer Empty = new([]);
     public IReadOnlyList<PdfLine> Rows { get; }
+    private readonly ScreenRect[] _ink;
 
-    public PdfTextLayer(IEnumerable<PdfLine> lines) =>
+    public PdfTextLayer(IEnumerable<PdfLine> lines)
+    {
         Rows = lines.Where(l => l.Glyphs.Length>0 && !l.Bounds.IsEmpty).ToArray();
+        _ink = new ScreenRect[Rows.Count];
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            var bounds = Rows[i].Bounds;
+            foreach (var glyph in Rows[i].Glyphs) bounds = bounds.Union(glyph.Bounds);
+            _ink[i] = bounds;
+        }
+    }
+
+    private bool TouchesGlyph(int row, ScreenPoint point)
+    {
+        var extent = _ink[row];
+        if (point.X < extent.Left || point.X > extent.Right || point.Y < extent.Top || point.Y > extent.Bottom)
+            return false;
+        foreach (var glyph in Rows[row].Glyphs)
+        {
+            var b = glyph.Bounds;
+            if (point.X >= b.Left && point.X <= b.Right && point.Y >= b.Top && point.Y <= b.Bottom)
+                return true;
+        }
+        return false;
+    }
 
     // 以 PDF 点为单位。只在文字行内起选，拖至字间、行末空白时允许吸附。
     public PdfCaret? Hit(ScreenPoint point, int? fromRow = null)
     {
         if (fromRow is { } index && (uint)index >= Rows.Count) return null;
+        // 上下标、图中省略号或矩阵大括号可以伸出行框。仍落在本行真实字形上时，
+        // 不能被纵向更近但光标处为空白的邻行抢走拖选终点。
+        if (fromRow is { } source && TouchesGlyph(source, point))
+            return new PdfCaret(source, OffsetAt(Rows[source].Glyphs, point.X));
         var best = -1;
         var cost = double.PositiveInfinity;
         var offset = 0;
@@ -39,18 +67,20 @@ public sealed class PdfTextLayer
             var box = line.Bounds;
             var dy = Math.Abs(point.Y - box.CenterY);
             var dx = Math.Max(0, Math.Max(box.Left - point.X, point.X - box.Right));
-            if (fromRow == null && (dy > box.Height * .5 + Math.Clamp(box.Height * .25, 1.25, 3) ||
+            var direct = fromRow == null && TouchesGlyph(i, point);
+            if (fromRow == null && !direct && (dy > box.Height * .5 + Math.Clamp(box.Height * .25, 1.25, 3) ||
                 dx > Math.Clamp(box.Height * .45, 2, 5))) continue;
 
             var outside = Math.Max(0, dy - box.Height * .5);
-            var score = outside * 2 + dy * .28 + Math.Min(dx, 28) * (fromRow == null ? .28 : .06);
+            var score = direct ? -1 / (1 + dy) :
+                outside * 2 + dy * .28 + Math.Min(dx, 28) * (fromRow == null ? .28 : .06);
             if (score >= cost) continue;
             if (fromRow == null)
             {
                 var glyphs = line.Glyphs;
                 var next = OffsetAt(glyphs, point.X);
                 // 公式、上标和正文的行框有时重叠。当前行是空白时继续找下面的字形。
-                if (next > 0 && next < glyphs.Length &&
+                if (!direct && next > 0 && next < glyphs.Length &&
                     point.X - glyphs[next - 1].Bounds.Right > Math.Max(4, box.Height * .68) &&
                     glyphs[next].Bounds.Left - point.X > Math.Max(4, box.Height * .68)) continue;
                 offset = next;
@@ -243,7 +273,8 @@ public sealed class PdfTextLayer
                 line.Append(chars[j].Text);
                 bounds=bounds.Union(chars[j].Bounds);
             }
-            ranges.Add(ScreenRect.FromBounds(bounds.Left,row.Bounds.Top,bounds.Right,row.Bounds.Bottom));
+            ranges.Add(ScreenRect.FromBounds(bounds.Left, Math.Min(row.Bounds.Top, bounds.Top),
+                bounds.Right, Math.Max(row.Bounds.Bottom, bounds.Bottom)));
             paragraph.Add(line.ToString());
             previous=row.Paragraph;
         }

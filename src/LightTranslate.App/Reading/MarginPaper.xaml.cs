@@ -22,7 +22,7 @@ namespace LightTranslate.App;
 internal sealed record MarginPassage(string Key,int Page,ScreenRect Bounds,string Label,
     string Source,string Target,string Comment,bool CanTranslate,bool Area,bool Saved,string Warning="",
     bool Graphic=false, byte[]? Picture=null, PageAnnotation? DraftImage=null,
-    IReadOnlyList<ScreenRect>? TextLines = null);
+    IReadOnlyList<ScreenRect>? TextLines = null, MarginMarkup? Markup = null);
 
 public partial class MarginPaper : UserControl
 {
@@ -102,6 +102,7 @@ public partial class MarginPaper : UserControl
     public MarginPaper()
     {
         InitializeComponent();
+        ConnectMarkup();
         ConnectTextSelection();
         ConnectPanning();
         Viewport.ScrollChanged += (_,e) =>
@@ -176,6 +177,8 @@ public partial class MarginPaper : UserControl
         Auto.IsChecked=false;
         Original.Source=null;
         UpdatePicture(null);
+        NoteTools.Display(null, null);
+        NoteMath.Text = "";
         ResetTextLayer();
         _updating=true;
         RegionText.Clear(); Comment.Clear(); Excerpt.Text=Translated.Text="";
@@ -198,6 +201,8 @@ public partial class MarginPaper : UserControl
         Write.IsEnabled=Collect.IsEnabled=TakePage.IsEnabled=ReferenceLink.IsEnabled=!_busy;
         Copy.IsEnabled=!busy && (Selected?.Target.Length>0 || Selected?.Source.Trim().Length>0);
         RegionText.IsReadOnly=busy;
+        QuickMarks.IsEnabled = PendingMarks.IsEnabled = DrawPicture.IsEnabled = NoteIndex.IsEnabled = !busy;
+        FormulaSource.IsEnabled = PendingPaste.IsEnabled = !busy;
         Previous.IsEnabled=!busy && CurrentPage>1;
         Next.IsEnabled=!busy && CurrentPage < (_book?.PageCount??0);
         PageNumber.IsEnabled=Auto.IsEnabled=!busy;
@@ -244,7 +249,8 @@ public partial class MarginPaper : UserControl
             Welcome.Visibility=Show(items.Count==0 && page==1 && !_dismissWelcome);
             if (Selected is { } chosen)
             {
-                NameLine.Text=chosen.Label;
+                NameLine.Text = MarginNoteTools.Symbol(chosen.Markup?.Symbol ?? MarginSymbol.None) + chosen.Label;
+                ShowMarkup(chosen);
                 UpdatePicture(chosen.Picture);
                 var copyLabel=chosen.Target.Length>0?"复制译文":"复制原文";
                 Copy.ToolTip=chosen.Graphic ? copyLabel : copyLabel+"　按住 Shift 点击可附页码和位置  Ctrl+Shift+C";
@@ -257,33 +263,32 @@ public partial class MarginPaper : UserControl
                 var editable=chosen.Area && !chosen.Saved && chosen.DraftImage==null;
                 RegionText.Visibility=Show(editable);
                 if (RegionText.Text!=chosen.Source) RegionText.Text=editable ? chosen.Source : "";
-                Excerpt.Text=chosen.Source;
+                Excerpt.Text = !editable && (!translated || _opened) ? chosen.Source : "";
                 Excerpt.MaxHeight=_opened ? double.PositiveInfinity : 94;
         
                 Excerpt.Visibility=Show(!editable && (!translated || _opened) && chosen.Source.Length>0);
                 Translated.Visibility=Show(translated);
                 if (Translated.Text!=chosen.Target) Translated.Text=chosen.Target;
                 ShowExcerpt.Visibility=Show(!editable && chosen.Source.Length>0 && (translated||chosen.Source.Length>98));
-                ShowExcerpt.Content=_opened?"收起原文":translated?"原文":"展开原文";
                 Translate.Style=(Style)FindResource(translated?"SideAction":"Action");
-                Translate.Content=translated ? "重译" : chosen.Area ? "翻译选区" :
-                    chosen.Key==AbstractBlock?.Id ? "翻译摘要" : "翻译本段";
                 Translate.ToolTip=chosen.Area ? "发送选框内已核对的文字与命中术语，不发送原图" :
                     "仅发送本段、文献标题、小节和命中术语";
                 Personal.Visibility=Show(!editable && !chosen.Graphic);
-                Write.Visibility=Show(!chosen.Saved || chosen.Graphic);
-                Write.Content=chosen.DraftImage!=null ? "保留原图" : chosen.Graphic ? "取图写笔记" : "写笔记";
+                Write.Visibility = Visibility.Visible;
+                Write.Content = chosen.DraftImage != null ? "保留原图" : chosen.Graphic ? "取图写笔记" :
+                    chosen.Saved ? "笔记" : "写笔记";
+                Write.ToolTip = chosen.Graphic ? "保留原页图像" : "定位到本条笔记  E";
                 if (Comment.Text!=chosen.Comment) Comment.Text=chosen.Comment;
                 NoteStatus.Text = chosen.Warning.Length>0 ? chosen.Warning : editable ? 
                     "仅发送选中文字与命中术语。翻译或写笔记后保存这处选框。" :
-                    chosen.DraftImage!=null ? "输入笔记即保留原图。" :
+                    chosen.DraftImage != null ? "写字、粘图或标记后保留原图。" :
                     chosen.Picture!=null ? "" :
                     chosen.Graphic ? "保留整张原图，可直接收录或标注。" :
                     !translated && !chosen.CanTranslate ? "原文保留，可直接做笔记。" : "";
                 NoteStatus.Visibility=Show(NoteStatus.Text.Length>0);
                 if (newTarget) NoteScroll.ScrollToHome();
             }
-            if (Selected==null) UpdatePicture(null);
+            if (Selected == null) { UpdatePicture(null); NoteTools.Display(null, null); }
             Help.Text=offlineHelp();
             SetBusy(_busy,_offline);
             RebuildSnippets();
@@ -366,20 +371,25 @@ public partial class MarginPaper : UserControl
         if (TextSelection!=null) PaintTextSelection();
         Zoom.Content=_whole?"适宽":Math.Abs(_scale-1)<.01?"适宽":_scale.ToString("P0");
         Note.Width=_lane-26;
+        AdaptCard();
         Translated.ReadingScale=_lane<295?.90:.99;
         // 超长译文在卡内滚动，标题和操作保持可用。展开原文或手动编辑仍可滚动查看完整内容。
         if (_lastCrowded!=Crowded) RebuildSnippets();
         var shortPreview=Crowded && Selected is { Area:false, Saved:false } && !_opened;
         Excerpt.MaxHeight=_opened?double.PositiveInfinity:shortPreview?66:94;
-        NoteScroll.MaxHeight=Selected?.Target.Length>0 || _opened
-            ? Crowded ? 108 : Math.Clamp(Viewport.ViewportHeight*.62-126,132,540)
-            : Math.Clamp(Viewport.ActualHeight*.48,205,540);
+        var illustrated = Selected?.Markup?.Pictures.Count > 0 || Selected?.Picture != null;
+        NoteScroll.MaxHeight = illustrated
+            ? Math.Clamp(Viewport.ViewportHeight * (Crowded ? .62 : .81) - 112, 165, 670)
+            : Selected?.Target.Length > 0 || _opened
+                ? Crowded ? 122 : Math.Clamp(Viewport.ViewportHeight * .65 - 120, 142, 580)
+                : Math.Clamp(Viewport.ActualHeight * .5, 205, 540);
         Welcome.Width=_lane-48;
         var room=ActualWidth-MarginTools.Margin.Right;
         Instructions.Text = _scale > 1 && Sheet.Width + Strip.Margin.Left + Strip.Margin.Right > Viewport.ViewportWidth
             ? "空格拖动或中键拖动平移 · Shift+滚轮横移" : SelectionHelp;
-        Instructions.Visibility=Show(room>986);
-        OpenAll.Visibility=Show(room>820 && _items.Count>1);
+        NoteIndex.Visibility = Show(_noteCount > 0 && room > 830);
+        Instructions.Visibility = Show(room > (NoteIndex.Visibility == Visibility.Visible ? 1100 : 986));
+        OpenAll.Visibility = Show(room > (NoteIndex.Visibility == Visibility.Visible ? 933 : 820) && _items.Count > 1);
         FitPage.Visibility=Show(room>707);
         TakePage.Visibility=Show(room>730);
         LayoutMode.Visibility=Show(room>630);
@@ -427,11 +437,15 @@ public partial class MarginPaper : UserControl
             var previewPin=Crowded && pinned;
             var fixedOpen=!Crowded && (pinned || _all || _items.Count<=4 && item.Target.Length is >0 and <118);
             var hasNote=!string.IsNullOrWhiteSpace(item.Comment);
+            var symbol = MarginNoteTools.Symbol(item.Markup?.Symbol ?? MarginSymbol.None);
+            var pictures = item.Markup?.Pictures.Count ?? 0;
+            if (item.Markup is { Color: not MarginColor.Auto } mark)
+                badge.Foreground = new SolidColorBrush(MarginNoteTools.Tone(mark.Color));
             var summary=previewPin && item.Target.Length>0 ? item.Target :
                 hasNote ? item.Comment : item.Target.Length>0 ? item.Target : item.Source;
             var pinLabel=previewPin?"　·　固定，点开全文":pinned?"　·　固定":"";
             dock.Children.Add(new TextBlock {Text=dense&&!fixedOpen&&!previewPin?ReadingGuide.Snippet(summary,length:53):
-                item.Label + (hasNote?"　·　有笔记":"") + pinLabel,
+                symbol + item.Label + (pictures > 0 ? $" · {pictures} 张图" : hasNote ? "　·　有笔记" : "") + pinLabel,
                 TextTrimming=TextTrimming.CharacterEllipsis,FontWeight=FontWeights.SemiBold,FontSize=13});
             line.Children.Add(dock);
             var content=line;
@@ -451,9 +465,54 @@ public partial class MarginPaper : UserControl
                 content.Children.Add(pair);
             }
             if((!dense || fixedOpen || previewPin) && summary.Length>0 && (!fixedOpen || hasNote || item.Target.Length==0))
-                content.Children.Add(new TextBlock {Text=fixedOpen?summary:ReadingGuide.Snippet(summary,length:110),Style=(Style)FindResource("Quiet"),
-                    FontFamily=(System.Windows.Media.FontFamily)FindResource("BookText"),FontSize=14,LineHeight=21,
-                    MaxHeight=fixedOpen?double.PositiveInfinity:44,TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,3,0,0)});
+            {
+                if (fixedOpen && hasNote)
+                    content.Children.Add(new TextBlock
+                    {
+                        Text = "我的笔记",
+                        Style = (Style)FindResource("Quiet"),
+                        Margin = new Thickness(0, 6, 0, 0)
+                    });
+                if (summary.Length <= 24000 && (fixedOpen || summary.Length < 250) &&
+                    Core.Text.MathTextParser.ParseForDisplay(summary).Any(p => p.Kind != Core.Text.MathTextKind.Text))
+                {
+                    content.Children.Add(new MathTextView
+                    {
+                        Role = ReadingRole.Translation,
+                        ReadingScale = .88,
+                        Text = summary,
+                        IsHitTestVisible = false,
+                        EnableFormulaInteraction = false,
+                        MaxHeight = fixedOpen ? double.PositiveInfinity : 52
+                    });
+                }
+                else content.Children.Add(new TextBlock
+                {
+                    Text = fixedOpen ? summary : ReadingGuide.Snippet(summary, length: 110),
+                    Style = (Style)FindResource("Quiet"),
+                    FontFamily = (System.Windows.Media.FontFamily)FindResource("BookText"),
+                    FontSize = 14,
+                    LineHeight = 21,
+                    MaxHeight = fixedOpen ? double.PositiveInfinity : 44,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(0, 3, 0, 0)
+                });
+            }
+            if (fixedOpen && item.Markup?.Pictures.FirstOrDefault() is { } image &&
+                PreviewImages.Convert(image.Preview, typeof(ImageSource), null!, System.Globalization.CultureInfo.CurrentCulture)
+                    is ImageSource source)
+            {
+                var thumbnail = new System.Windows.Controls.Image
+                {
+                    Source = source,
+                    Stretch = Stretch.Uniform,
+                    MaxHeight = 114,
+                    Margin = new Thickness(0, 5, 0, 0)
+                };
+                RenderOptions.SetBitmapScalingMode(thumbnail, BitmapScalingMode.HighQuality);
+                content.Children.Add(thumbnail);
+            }
             button.Content=line;button.Tag=badge;
             button.Click+=(_,_)=>Chosen?.Invoke(item.Key);
             button.SetResourceReference(BorderBrushProperty,"ReaderLine");
@@ -501,8 +560,12 @@ public partial class MarginPaper : UserControl
                     if (!active && element is Button { Content:StackPanel line } && line.Children.Count>1)
                     {
                         if (line.Children[1] is ScrollViewer inner)
-                            inner.MaxHeight=Math.Clamp(Viewport.ViewportHeight*(_all ? .5 : .26)-34,64,310);
-                        else if (line.Children[1] is TextBlock sample)
+                        {
+                            var rich = item.Markup?.Pictures.Count > 0 || item.Comment.Length > 0 && item.Target.Length > 0;
+                            var share = _all ? .5 : rich && _pinned.Contains(item.Key) ? .45 : .26;
+                            inner.MaxHeight = Math.Clamp(Viewport.ViewportHeight * share - 34, 64, rich ? 395 : 310);
+                        }
+                        else if (line.Children[1] is FrameworkElement sample)
                             sample.Visibility=Show(!Crowded || _pinned.Contains(item.Key));
                     }
                     element.Measure(new Size(element.Width,double.PositiveInfinity));
@@ -532,13 +595,14 @@ public partial class MarginPaper : UserControl
                             NoteScroll.MaxHeight=Math.Floor(available);
                     }
                     Place(widget,x,top);
-                    if (item.TextLines is { Count: > 1 } lines)
+                    var accent = AccentFor(item, active);
+                    if (item.TextLines is { Count: > 0 } lines)
                     {
-                        var accent = active ? System.Windows.Media.Color.FromRgb(180, 70, 44) :
-                            System.Windows.Media.Color.FromRgb(68, 104, 142);
                         Boxes.Children.Add(new Path
                         {
-                            Data = LinePath(lines), Fill = new SolidColorBrush(accent), Opacity = active ? .12 : .055
+                            Data = LinePath(lines),
+                            Fill = new SolidColorBrush(accent),
+                            Opacity = item.Markup is { Color: not MarginColor.Auto } ? .23 : active ? .12 : .055
                         });
                         Boxes.Children.Add(new Path
                         {
@@ -550,8 +614,8 @@ public partial class MarginPaper : UserControl
                     var rect=ToView(item.Bounds);
                     var box=new Border {Width=rect.Width+8,Height=rect.Height+7,CornerRadius=new CornerRadius(3),
                         BorderThickness=active ? new Thickness(1.4) : onLeft?new Thickness(2,0,0,0):new Thickness(0,0,2,0)};
-                    box.BorderBrush=new SolidColorBrush(active?System.Windows.Media.Color.FromRgb(180,70,44):System.Windows.Media.Color.FromRgb(68,104,142));
-                    box.Background=new SolidColorBrush(active?System.Windows.Media.Color.FromArgb(14,230,142,52):System.Windows.Media.Color.FromArgb(7,60,109,157));
+                    box.BorderBrush = new SolidColorBrush(accent);
+                    box.Background = new SolidColorBrush(accent) { Opacity = item.Markup is { Color: not MarginColor.Auto } ? .115 : active ? .055 : .028 };
                     Place(box,rect.Left-4,rect.Top-3.5);Boxes.Children.Add(box);
                 }
             }
@@ -578,7 +642,7 @@ public partial class MarginPaper : UserControl
                         FontFamily=(System.Windows.Media.FontFamily)FindResource("FigureFace"),
                         FontWeight=FontWeights.Bold,Foreground=Brushes.White,Width=22,Height=17,MinHeight=0,
                         HorizontalContentAlignment=System.Windows.HorizontalAlignment.Center,
-                        Background=new SolidColorBrush(active?System.Windows.Media.Color.FromRgb(180,70,44):System.Windows.Media.Color.FromRgb(48,81,114)),
+                        Background=new SolidColorBrush(AccentFor(item, active)),
                         ToolTip=$"定位到{item.Label}　{(onLeft?"左侧":"右侧")}译注",Padding=new Thickness(0)};
                     var edge=leftMark?l:r;
                     Place(marker, leftMark?edge+4:edge-26,pos[k]);Numbers.Children.Add(marker);
@@ -591,7 +655,7 @@ public partial class MarginPaper : UserControl
                     var track=new Path { IsHitTestVisible=false,StrokeThickness=active?1.25:.9,Opacity=active?.93:.44,
                         Data=new PathGeometry([new PathFigure(new Point(edge-4*sign,fromY),
                             [new BezierSegment(new Point(edge+12*sign,fromY),new Point(edge-3*sign,toY),new Point(toX,toY),true)],false)])};
-                    track.SetResourceReference(Path.StrokeProperty,active?"ReaderSun":"ReaderAccent");
+                    track.Stroke = new SolidColorBrush(AccentFor(item, active));
                     Threads.Children.Add(track);
                 }
             }
@@ -736,6 +800,7 @@ public partial class MarginPaper : UserControl
     }
     private void TextChanged(object sender,TextChangedEventArgs e)
     {
+        if (sender == Comment) ScheduleNoteMath();
         if(_updating || _active==null)return;
         if(sender==RegionText)
         {
@@ -759,8 +824,8 @@ public partial class MarginPaper : UserControl
         {
             _opened=!_opened;
             Excerpt.Visibility=Show(_opened || Selected?.Target.Length==0);
+            Excerpt.Text = Excerpt.Visibility == Visibility.Visible ? Selected?.Source ?? "" : "";
             Excerpt.MaxHeight=_opened ? double.PositiveInfinity : 94;
-            ShowExcerpt.Content=_opened?"收起原文":Selected?.Target.Length>0?"原文":"展开原文";
             Fit();
         }
         else if(tag=="Side" && _active!=null) Moved?.Invoke(_active,null,!NoteOnLeft);

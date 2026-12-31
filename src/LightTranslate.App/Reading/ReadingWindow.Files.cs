@@ -49,6 +49,7 @@ public partial class ReadingWindow
     private void File_DragOver(object sender, DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        if (MarginNoteTools.IsImageDrop(e)) return;
         e.Effects = !Busy && (DroppedFile(e) is not null || BatchDrop(e) is not null) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
@@ -56,6 +57,7 @@ public partial class ReadingWindow
     private async void File_Drop(object sender, DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        if (MarginNoteTools.IsImageDrop(e)) return;
         e.Handled = true;
         if (Library is { Paused:false } && Home.Shelf.DropFolder(e.GetPosition(Home.Shelf.Topics)) is { } topic &&
             e.Data.GetData(DataFormats.FileDrop) is string[] files)
@@ -138,22 +140,28 @@ public partial class ReadingWindow
     }
 
     private DateTime _savedWrite;
+    private int _savedVersion = 1;
     private static DateTime LastWrite(string path) => path.Length > 0 && File.Exists(path)
         ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
 
     private async Task SaveAsync(bool saveAs = false)
     {
+        if (!await AwaitImagesAsync()) return;
         if (_snapshot is null || Busy || !DraftsReady()) return;
-        if (!saveAs && _filePath.Length > 0 && _savedWrite != DateTime.MinValue && LastWrite(_filePath) == _savedWrite)
+        var rich = MarginMarkup.StorageVersion(Snapshot()) > 1;
+        var upgrade = _filePath.Length > 0 && _savedVersion == 1 && rich;
+        if (!saveAs && !upgrade && _filePath.Length > 0 && _savedWrite != DateTime.MinValue && LastWrite(_filePath) == _savedWrite)
         {
             await SaveToAsync(_filePath);
             return;
         }
         var picker = new SaveFileDialog
         {
-            Title = "保存加密研读文件 · 供本机当前 Windows 账户打开",
+            Title = rich ? "另存图文研读文件 · 需本机当前账户和轻译 2.6 或更高版本" :
+                "保存加密研读文件 · 供本机当前 Windows 账户打开",
             DefaultExt = ReadingFile.Extension, Filter = "轻译研读文件 (*.qyread)|*.qyread",
-            FileName = _filePath.Length == 0 ? BaseName() + ReadingFile.Extension : Path.GetFileName(_filePath),
+            FileName = (_filePath.Length == 0 ? BaseName() : Path.GetFileNameWithoutExtension(_filePath)) +
+                (upgrade ? "（图文）" : "") + ReadingFile.Extension,
             InitialDirectory = Path.GetDirectoryName(_filePath) ?? "",
             AddToRecent = false, OverwritePrompt = true
         };
@@ -163,18 +171,26 @@ public partial class ReadingWindow
 
     internal async Task SaveToAsync(string path)
     {
+        if (!await AwaitImagesAsync()) return;
         if (Busy || _snapshot is null || !DraftsReady()) return;
         var data = Snapshot();
+        var revision = _contentVersion;
         await FileOperation("正在加密保存研读文件…", async token =>
         {
             await ReadingFile.SaveAsync(path, data, token);
             if (_closing) return;
             _filePath = path;
             _savedWrite = LastWrite(path);
-            _dirty = false;
+            _savedVersion = MarginMarkup.StorageVersion(data);
+            if (revision == _contentVersion) _dirty = false;
             if (Library is not null && !Library.Paused) { _tracked = true; await CommitAsync(true); }
             UpdateHeader();
-            Notify("研读进度、术语、译文与摘录已加密保存。" +
+            if (revision != _contentVersion)
+            {
+                Notify("此文件已写入保存时的内容。期间有新修改，请再次保存以包含最新笔记。", true);
+                return;
+            }
+            Notify((_savedVersion > 1 ? "图文笔记已加密保存，需要轻译 2.6 或更高版本。" : "研读进度、术语、译文与摘录已加密保存。") +
                 (data.Layout.Kind == DocumentKind.Pdf ? "请保留原 PDF，以便以后核对原页。" : ""));
         });
     }
@@ -200,6 +216,7 @@ public partial class ReadingWindow
 
     private async Task ChooseOutputAsync(string choice)
     {
+        if (!await AwaitImagesAsync()) return;
         if (Busy || _snapshot is null || !DraftsReady()) return;
         if (choice is "Notes" or "FilteredNotes" or "Feishu")
         {
@@ -222,6 +239,7 @@ public partial class ReadingWindow
 
     private async Task ChooseNotebookAsync(string choice)
     {
+        if (_findTimer.IsEnabled) RunSearch();
         if (!HasNotes)
         {
             Notify("请先添加一条原页笔记、段落摘录或术语。", true);
@@ -229,12 +247,13 @@ public partial class ReadingWindow
         }
         var snapshot = Snapshot();
         var feishu = choice == "Feishu";
+        if (FilteringNotes && Navigation.IsVisible) feishu = false;
         if (feishu && _writing && PageNotes.HasFilter) { choice = "FilteredNotes"; feishu = false; }
         var extension = ".docx";
         if (!feishu)
         {
-            var preview = new NotebookExportWindow(snapshot, PageNotes.Active, PageNotes.Filtered,
-                choice == "FilteredNotes") { Owner = this };
+            var preview = NoteExportPreview(snapshot, choice == "FilteredNotes");
+            preview.Owner = this;
             if (preview.ShowDialog() != true) return;
             snapshot = preview.Selected;
             feishu = preview.IsFeishu;
@@ -269,7 +288,7 @@ public partial class ReadingWindow
         {
             var hint = feishu
                 ? await NotebookExport.WriteFeishuAsync(path, notes, token, part => NotebookFormula.Render(part, Dispatcher, token))
-                : await NotebookExport.WriteAsync(path, notes, token);
+                : await NotebookExport.WriteAsync(path, notes, token, part => NotebookFormula.Render(part, Dispatcher, token));
             Notify("已导出 " + Path.GetFileName(path) + (hint.Length > 0 ? " · " + hint : ""));
             if (feishu)
             {
@@ -285,6 +304,7 @@ public partial class ReadingWindow
 
     internal async Task ExportToAsync(string path, string choice)
     {
+        if (!await AwaitImagesAsync()) return;
         if (Busy || _snapshot is null) return;
         if (choice is "Notes" or "Feishu")
         {
@@ -316,7 +336,8 @@ public partial class ReadingWindow
                         return;
                     }
                     if(choice=="MarginPdf")
-                        message=await Task.Run(()=>MarginPdf.Write(temp,data,token),token);
+                        message = await Task.Run(() => MarginPdf.Write(temp, data, token,
+                            part => NotebookFormula.Render(part, Dispatcher, token)), token);
                     else
                     {
                         var request = new DocumentExportRequest(data.Layout,

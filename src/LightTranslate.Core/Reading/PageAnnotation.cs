@@ -14,6 +14,8 @@ public sealed record PageAnnotation(
     public IReadOnlyList<ScreenRect>? TextLines { get; init; }
     public bool IsMargin { get; init; }
     public string MarginTranslation { get; init; } = "";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MarginMarkup? Markup { get; init; }
     public string KindName => IsMargin ? "页边译注" : Description(Kind);
     public string Locator => $"第 {Page} 页";
     public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? KindName : Label;

@@ -161,7 +161,8 @@ public sealed partial class StudyLibrary(string root)
             var data = Read<StudyData>(VersionPath(id, revision.Slot));
             if (data.Paper is { } doc && !item.IsNotebook && !data.Drafts.Keys.Except(doc.Layout.Blocks.Select(b => b.Id)).Any() &&
                 ReadingFile.IsValid(doc)) return version is null && item.Progress is { } view ? view.Apply(data) : data;
-            if (data.Notebook is { } pad && item.IsNotebook && pad.Items.DistinctBy(x => x.Id).Count() == pad.Items.Count) return data;
+            if (data.Notebook is { } pad && item.IsNotebook && pad.Items.DistinctBy(x => x.Id).Count() == pad.Items.Count &&
+                pad.Items.All(n => n.Markup?.IsValid() != false)) return data;
             throw new InvalidDataException("存档内容不完整，请尝试较早版本。");
         }
     }
@@ -186,7 +187,9 @@ public sealed partial class StudyLibrary(string root)
             var now = DateTimeOffset.UtcNow;
             var book = data.Paper;
             var pad = data.Notebook;
-            if ((book is null) == (pad is null) || book is not null && !ReadingFile.IsValid(book))
+            if ((book is null) == (pad is null) || book is not null && !ReadingFile.IsValid(book) ||
+                pad != null && (!pad.Items.All(n => n.Markup?.IsValid() != false) ||
+                    pad.Items.DistinctBy(x => x.Id).Count() != pad.Items.Count))
                 throw new InvalidDataException("文稿未能保存，请检查内容。");
             var entry = previous is null ? null : ReadIndex(previous.Id);
             var conflict = previous is not null && previous.Stamp != entry?.Stamp;
@@ -222,7 +225,8 @@ public sealed partial class StudyLibrary(string root)
                 Archived = entry?.Archived == true,
                 Location = book?.Layout.SourcePath ?? ""
             };
-            Write(VersionPath(id, slot), data, token);
+            var stored = book == null ? data : data with { Paper = book with { Version = MarginMarkup.StorageVersion(book) } };
+            Write(VersionPath(id, slot), stored, token);
             Write(Index(id), item, token);
             ForgetSearchText(id);
             return item;

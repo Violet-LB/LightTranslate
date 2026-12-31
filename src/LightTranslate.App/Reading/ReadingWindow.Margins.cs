@@ -88,6 +88,7 @@ public partial class ReadingWindow
             DrawMarginPage(false);
         };
         Margins.Changed+=MarginChanged;
+        ConnectMarginMarkup();
     }
 
     private void MarginChanged(string field,string text)
@@ -197,7 +198,7 @@ public partial class ReadingWindow
                     r.Block.Kind is DocumentBlockKind.FigureCaption or DocumentBlockKind.TableCaption &&
                     RelatedIllustration(r)==row)?.Source ?? "";
             items.Add(new(block.Id,page,block.Rect,row.Label,source,row.DisplayTranslation,row.Note?.Comment??"",
-                row.CanTranslate && !HasDraft(row),false,row.Note!=null,message,visual));
+                row.CanTranslate && !HasDraft(row), false, row.Note != null, message, visual, Markup: row.Note?.Markup));
         }
         foreach(var crop in PageNotes.Annotations.Where(a=>a.Page==page&&a.IsMargin))
         {
@@ -206,7 +207,7 @@ public partial class ReadingWindow
                 key==active && _marginStream.Length>0 ? _marginStream : crop.MarginTranslation,crop.Comment,
                 crop.Quote.Length>0,true,true,key==active?_marginError:"",
                 Picture:crop.Kind is AnnotationKind.Figure or AnnotationKind.Table or AnnotationKind.Equation ||
-                    crop.Quote.Length==0 || crop.Label=="截图笔记" ? crop.Image : null, TextLines: crop.TextLines));
+                    crop.Quote.Length == 0 || crop.Label == "截图笔记" ? crop.Image : null, TextLines: crop.TextLines, Markup: crop.Markup));
         }
         if (_pendingArea is { } choice && choice.Page==page && choice.Key==active)
             items.Add(choice with {Target=_marginStream, Warning=_marginError.Length==0?choice.Warning:_marginError});
@@ -380,11 +381,11 @@ public partial class ReadingWindow
         if(region.DraftImage is { } draft) return SaveImage(region,draft);
         if(!await HasMatchingPdfAsync(doc,token)) throw new InvalidDataException("原件发生变化，请重新关联。");
         var service = new PdfAnnotationService(_services.Renderer);
-        var clip = region.TextLines is { Count: > 1 } lines
+        var clip = region.TextLines is { Count: > 0 } lines
             ? await service.CaptureExcerptAsync(doc.Layout, region.Page, lines, region.Source.Trim(), token)
             : await service.CaptureAsync(doc.Layout, region.Page, region.Bounds, AnnotationKind.Area, region.Source.Trim(), token);
         if(_closing || _snapshot!=doc || _regionKey!=region.Key)return null;
-        var saved=clip with { Label=region.Label, IsMargin=true, MarginTranslation=translation??"" };
+        var saved = clip with { Label = region.Label, IsMargin = true, MarginTranslation = translation ?? "" };
         return SaveImage(region,saved);
     }
 
@@ -485,6 +486,17 @@ public partial class ReadingWindow
             case "Previous": MarginPage(Margins.CurrentPage-1); break;
             case "Next": MarginPage(Margins.CurrentPage+1); break;
             case "Nav": _marginNav=!_marginNav; ApplyPanels(); break;
+            case "Notes": ShowNoteIndex(); break;
+            case "AttachSelection": TryPasteSelection(false); break;
+            case "FormulaSource":
+                if (Margins.SourceRegion() is not { } original)
+                {
+                    Notify("原页仍在加载，请稍后再核对。");
+                    return;
+                }
+                PictureDetail.OpenSource(Margins.FormulaSource, original, Margins.Comment,
+                    $"原页核对　·　第 {Margins.CurrentPage} 页　·　{Margins.Selected?.Label}", Margins.NoteTools);
+                break;
             case "Close": ClearRegion(); _dismissed=true; DrawMarginPage(false);break;
             case "Copy": CopyMargin(Keyboard.Modifiers==ModifierKeys.Shift); break;
             case "Translate":
@@ -528,7 +540,13 @@ public partial class ReadingWindow
 
     private bool MarginKey(Key key,ModifierKeys modifiers)
     {
-        if (Busy || Home.IsVisible || _snapshot?.Layout.Kind != DocumentKind.Pdf) return false;
+        if (Busy || Home.IsVisible || _snapshot == null) return false;
+        if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.N)
+        {
+            ShowNoteIndex();
+            return true;
+        }
+        if (_snapshot.Layout.Kind != DocumentKind.Pdf) return false;
         if (key == Key.T && modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             ToggleMargins();
@@ -544,6 +562,10 @@ public partial class ReadingWindow
         var editing=Margins.IsTyping || Keyboard.FocusedElement is
             System.Windows.Controls.Primitives.TextBoxBase { IsReadOnly:false } or
             System.Windows.Controls.PasswordBox or System.Windows.Controls.ComboBox or System.Windows.Controls.ComboBoxItem;
+        if (key == Key.V && modifiers == ModifierKeys.Control && !ReferenceDrawer.IsVisible &&
+            (Margins.RegionText.IsKeyboardFocusWithin ||
+                !editing && Margins.Viewport.IsKeyboardFocused && (Margins.TextSelection != null || Margins.RegionText.IsVisible)))
+            return TryPasteSelection(true);
         if (modifiers==ModifierKeys.Control && key==Key.Enter)
         {
             // 圈选文字是提交对象。搜索、页码与私人批注中的快捷键不能翻译背景段落。
@@ -562,6 +584,9 @@ public partial class ReadingWindow
             if(key==Key.Escape && Margins.IsTyping){Margins.Viewport.Focus();return true;}
             return false;
         }
+        if (key == Key.V && modifiers == ModifierKeys.Control && Margins.NoteTools.IsVisible &&
+            Margins.TextSelection == null && !ReferenceDrawer.IsVisible && Margins.Viewport.IsKeyboardFocusWithin)
+            return Margins.NoteTools.TryPaste(false);
         if (modifiers==ModifierKeys.Control && key==Key.C && Margins.Viewport.IsKeyboardFocused &&
             Margins.Selected is { Source.Length:>0 } selected && Margins.TargetInView())
         {

@@ -74,6 +74,67 @@ public sealed class PdfUpgradeTests
     }
 
     [Fact]
+    public void CurrentPapersWithoutCandidateEquationsDoNotRequireReindexing()
+    {
+        var paper = new ReadingSnapshot { Layout = Layout(false) with { LayoutRevision = 3 }, SourceDigest = "fixture" };
+        Assert.False(PdfStudyUpgrade.Needed(paper));
+        Assert.False(PdfStudyUpgrade.Needed(paper with { Layout = Layout(true), SourceDigest = "" }));
+        var body = Block("one", "A = f(x) (1) The two examples are distinct.", Left);
+        var old = paper with { Layout = paper.Layout with { Blocks = [body] } };
+        Assert.True(PdfStudyUpgrade.Needed(old));
+        var unchanged = old with
+        {
+            CurrentBlockId = body.Id,
+            PinnedBlockId = body.Id,
+            Notes = [new("one", "证据", "保留该词句")],
+            Appearance = new ReadingAppearance { MarginSides = MarginSides.Left, PdfMargins = false }
+        };
+        var kept = PdfStudyUpgrade.Reconcile(new(unchanged, null), old.Layout with { LayoutRevision = DocumentLayout.PaperRevision });
+        Assert.Equal(unchanged.Appearance, kept.Paper!.Appearance);
+        Assert.Equal(unchanged.CurrentBlockId, kept.Paper.CurrentBlockId);
+        Assert.Equal(unchanged.Notes.Single(), kept.Paper.Notes.Single());
+        Assert.False(PdfStudyUpgrade.Needed(kept.Paper));
+    }
+
+    [Fact]
+    public void SplitNumberedFormulaDoesNotMoveNotesOntoUnrelatedProse()
+    {
+        var body = Block("one", "s = f(x) (1) The next sentence starts here.", Left) with
+        {
+            Translation = "旧版混合译文",
+            Status = DocumentBlockStatus.Done
+        };
+        var stable = Block("two", "Unchanged paragraph.", Right);
+        var old = new ReadingSnapshot
+        {
+            SourceDigest = "fixture",
+            Layout = Layout(false) with { LayoutRevision = 3, Blocks = [body, stable] },
+            CurrentBlockId = stable.Id,
+            ViewportBlockId = stable.Id,
+            ViewportFraction = .55,
+            Appearance = new ReadingAppearance { PdfMargins = false, MarginSides = MarginSides.Right },
+            Notes = [new ReadingNote(body.Id, "方法", "公式批注") { Markup = new() { Symbol = MarginSymbol.Question } }]
+        };
+        var next = Layout(false) with
+        {
+            Blocks = [
+            Block("one", "s = f(x) (1)", Left) with { Kind = DocumentBlockKind.Formula, Status = DocumentBlockStatus.Skipped },
+            Block("two", "The next sentence starts here.", Left), stable with { Id = "three" }
+        ]
+        };
+        var updated = PdfStudyUpgrade.Reconcile(new StudyData(old, null), next).Paper!;
+        Assert.Equal(old.Appearance, updated.Appearance);
+        Assert.Equal(old.ViewportBlockId, updated.ViewportBlockId);
+        Assert.Equal(.55, updated.ViewportFraction);
+        Assert.Equal(stable.Text, updated.Layout.FindBlock(stable.Id)?.Text);
+        Assert.Empty(updated.Notes);
+        var archived = Assert.Single(updated.Previous);
+        Assert.Equal(MarginSymbol.Question, archived.Note!.Markup!.Symbol);
+        Assert.Equal("旧版混合译文", archived.Translation);
+        Assert.All(updated.Layout.Blocks, b => Assert.True(string.IsNullOrWhiteSpace(b.Translation)));
+    }
+
+    [Fact]
     public async Task PreservesSideAndTranslationOnEncryptedFileRoundTrip()
     {
         var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".qyread");

@@ -24,7 +24,7 @@ internal static class MarginChecks
             !picked.Image!.SequenceEqual(region.Image)) throw new InvalidDataException("圈译收录信息不全");
     }
 
-    private sealed class OfflineModel : ITranslationService
+    internal sealed class OfflineModel : ITranslationService
     {
         public List<string> Sources { get; } = [];
         public Task<TranslationResult> TranslateAsync(string text, TranslationMode mode,

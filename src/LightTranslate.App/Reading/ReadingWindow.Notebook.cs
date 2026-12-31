@@ -32,6 +32,7 @@ public partial class ReadingWindow
             SetDirty();
             PagePreview.SetAnnotations(PageNotes.Annotations);
             RefreshCounts();
+            if (!_sync && _filter == ReadingFilter.Notes) RefreshLinks();
         };
         PageNotes.Selected += note =>
         {

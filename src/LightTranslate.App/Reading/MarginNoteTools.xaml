@@ -1,0 +1,71 @@
+<UserControl x:Class="LightTranslate.App.MarginNoteTools"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:LightTranslate.App"
+             UseLayoutRounding="True" Foreground="{DynamicResource ReaderInk}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ReaderStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style x:Key="MarkButton" TargetType="Button" BasedOn="{StaticResource Small}">
+                <Setter Property="Padding" Value="4,2"/><Setter Property="MinHeight" Value="25"/>
+                <Setter Property="FontSize" Value="12"/>
+            </Style>
+            <Style x:Key="MarkIcon" TargetType="Button" BasedOn="{StaticResource ToolIcon}">
+                <Setter Property="Width" Value="26"/><Setter Property="MinHeight" Value="26"/>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <DockPanel LastChildFill="False">
+            <TextBlock Style="{StaticResource Section}" x:Name="NoteLabel" Text="我的笔记" FontSize="13"
+                       Foreground="{DynamicResource ReaderAccent}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <Button x:Name="Sketch" DockPanel.Dock="Right" Style="{StaticResource MarkIcon}" Click="Sketch_Click"
+                    ToolTip="打开空白手写纸" AutomationProperties.Name="手写笔记">
+                <Path Width="14" Height="14" Style="{StaticResource Glyph}" Data="{StaticResource IPen}"/>
+            </Button>
+            <Button x:Name="FromFile" DockPanel.Dock="Right" Style="{StaticResource MarkIcon}" Click="Choose_Click"
+                    ToolTip="插入本地图片" AutomationProperties.Name="插入本地图片">
+                <Path Width="15" Height="15" Style="{StaticResource Glyph}" Data="{StaticResource IPicture}"/>
+            </Button>
+            <Button x:Name="PasteImage" DockPanel.Dock="Right" Click="Paste_Click" ToolTip="粘贴剪贴板中的图片  Ctrl+V"
+                    Style="{StaticResource MarkButton}" Foreground="{DynamicResource ReaderAccent}" AutomationProperties.Name="粘贴图片">
+                <StackPanel Orientation="Horizontal">
+                    <Path Width="13" Height="14" Style="{StaticResource Glyph}" Data="{StaticResource IClipboard}"/>
+                    <TextBlock x:Name="PasteLabel" Text="粘图" Margin="4,0,0,0"/>
+                </StackPanel>
+            </Button>
+        </DockPanel>
+        <WrapPanel x:Name="Marks" Margin="0,1,0,3" VerticalAlignment="Center"/>
+        <TextBlock x:Name="ImportStatus" Text="正在插入图片…" Style="{StaticResource Quiet}"
+                   Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel x:Name="Gallery" Margin="0,3,0,0" Visibility="Collapsed">
+            <Button x:Name="Preview" Style="{StaticResource Bare}" Padding="1" HorizontalContentAlignment="Stretch"
+                    Click="Edit_Click" ToolTip="点击放大或圈画，右键复制、另存或调整顺序" AutomationProperties.Name="打开图片并编辑标记">
+                <Border Background="White" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="1" Padding="2">
+                    <Image x:Name="Photo" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" MaxHeight="150"/>
+                </Border>
+            </Button>
+            <TextBlock x:Name="Caption" Style="{StaticResource Quiet}" Margin="0,3,0,1"
+                       TextWrapping="Wrap" MaxHeight="42" TextTrimming="CharacterEllipsis"/>
+            <WrapPanel Margin="0,1,0,3">
+                <Button x:Name="Prev" Style="{StaticResource MarkButton}" Width="22" Click="Previous_Click" ToolTip="上一张" AutomationProperties.Name="上一张配图">
+                    <Path Style="{StaticResource Glyph}" Data="{StaticResource IBack}" Width="12" Height="12"/>
+                </Button>
+                <TextBlock x:Name="Position" Style="{StaticResource TypeIndex}" VerticalAlignment="Center" Margin="2,0"/>
+                <Button x:Name="Next" Style="{StaticResource MarkButton}" Width="22" Click="Next_Click" ToolTip="下一张" AutomationProperties.Name="下一张配图">
+                    <Path Style="{StaticResource Glyph}" Data="{StaticResource IArrow}" Width="12" Height="12"/>
+                </Button>
+                <Button x:Name="Edit" Style="{StaticResource MarkButton}" Content="圈画" Click="Edit_Click" Foreground="{DynamicResource ReaderAccent}"/>
+                <Button x:Name="CopyPhoto" Style="{StaticResource MarkButton}" Click="CopyPhoto_Click"
+                        ToolTip="复制当前图片及圈画，不附带笔记文字" AutomationProperties.Name="复制带标记的图片">
+                    <Path Style="{StaticResource Glyph}" Data="{StaticResource ICopy}" Width="13" Height="13"/>
+                </Button>
+                <Button x:Name="Remove" Style="{StaticResource MarkButton}" Content="移出" Click="Remove_Click" ToolTip="移出此图，可在本条笔记中撤销"/>
+            </WrapPanel>
+        </StackPanel>
+        <Button x:Name="Restore" Style="{StaticResource MarkButton}" Content="撤销移出图片" Click="Restore_Click"
+                Foreground="{DynamicResource ReaderAccent}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+        <TextBlock x:Name="Hint" Style="{StaticResource Quiet}" Margin="0,2,0,4" TextWrapping="Wrap"
+                   Foreground="{DynamicResource ReaderSun}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+</UserControl>

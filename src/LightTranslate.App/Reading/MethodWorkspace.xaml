@@ -88,7 +88,7 @@
                                     <TextBlock x:Name="NodeName" Foreground="{DynamicResource ReaderAccent}" TextWrapping="Wrap"
                                                FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </DockPanel>
-                                <TextBlock x:Name="Definition" Style="{StaticResource GuideBody}" Margin="0,4,0,0" FontSize="13" LineHeight="21"/>
+                                <local:MathTextView x:Name="Definition" Role="Translation" ReadingScale="0.9" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="AttemptPanel" Margin="0,1,0,10">
@@ -102,7 +102,7 @@
                         <Button x:Name="Reveal" Content="讲完了，核对答案" Style="{StaticResource Soft}" Click="Reveal_Click"
                                 HorizontalAlignment="Left" Margin="0,4,0,12" ToolTip="查看这一环节的讲解或原文依据  空格"/>
                         <StackPanel x:Name="Response">
-                            <TextBlock x:Name="Answer" Style="{StaticResource GuideBody}" Margin="0,0,0,10"/>
+                            <local:MathTextView x:Name="Answer" Role="Translation" Margin="0,0,0,10"/>
                             <Border x:Name="Evidence" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="2,0,0,0" Padding="11,0,0,0" Margin="0,3,0,8">
                                 <StackPanel>
                                     <DockPanel>
@@ -111,11 +111,10 @@
                                         <TextBlock x:Name="SourceTitle" Style="{StaticResource GuideLabel}" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource ReaderAccent}"/>
                                     </DockPanel>
-                                    <TextBlock x:Name="Quote" FontFamily="{StaticResource BookText}" FontSize="14" LineHeight="22"
-                                               TextWrapping="Wrap" Foreground="{DynamicResource ReaderProse}" Margin="0,3,0,0"/>
+                                    <local:MathTextView x:Name="Quote" Role="Original" ReadingScale="0.84" Margin="0,3,0,0"/>
                                     <Expander x:Name="Context" Header="查看上下文" FontSize="12" Margin="0,7,0,0"
                                               Foreground="{DynamicResource ReaderSubtle}">
-                                        <TextBlock x:Name="Paragraph" Style="{StaticResource GuideBody}" FontSize="14" LineHeight="22" Margin="0,6"/>
+                                        <local:MathTextView x:Name="Paragraph" Role="Translation" ReadingScale="0.9" Margin="0,6"/>
                                     </Expander>
                                 </StackPanel>
                             </Border>

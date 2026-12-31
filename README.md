@@ -5,6 +5,8 @@
 
 # 轻译 · LightTranslate
 
+本地开发版 **2.6.0** 增加了页边粘图、圈画和按颜色检索笔记。按 Ctrl+K 搜索“试写页边图文笔记”，可以在教学 PDF 上直接操作。下方公开下载链接仍指向 2.5.0。
+
 **[下载轻译 2.5.0 · Windows x64](https://github.com/Violet-LB/LightTranslate/releases/download/v2.5.0/LightTranslate-Setup-2.5.0-x64.exe)**　·　[38 秒演示视频 · 1080p](https://github.com/Violet-LB/LightTranslate/raw/refs/heads/main/docs/media/lighttranslate.mp4)　·　[版本说明与文件校验](https://github.com/Violet-LB/LightTranslate/releases/tag/v2.5.0)
 
 轻译是一款 Windows 桌面翻译工具。在网页里读英文，在邮件里写回复，或在 PDF 里查术语，**译文就在选中的文字旁边**。不用复制粘贴，也不用在原窗口和翻译网站之间来回切换。
@@ -46,7 +48,11 @@
 
 原 PDF 的双栏、公式和图表保持原位。摘要可以整段翻译，跨行选文会沿着起笔栏延伸。选多或选少都能直接微调，保存的摘录只保留选中的字行。连续滚动时，上页末尾和下一页开头可以同时出现在视野里。
 
-![双栏论文原页居中，摘要译文与图注分列两侧](docs/images/study-margins.png)
+![同一张论文，左边保留分式和推导，右边给召回率图加上圈画与疑问](docs/images/margin-notes.png)
+
+**拖选文字，点颜色，按 Ctrl+V。** 截图会跟着原页位置保存。点开配图可以用荧光笔、圈、箭头或手写标记，也能返回后再改。星号、问号和勾分别记录重点、疑问与已核对。按 **Ctrl+Shift+N** 打开索引，可按记号、颜色或图注查找。
+
+译文中的公式由本机排版。双击放大，右键复制原始 LaTeX。需要核实上下标时，点“核对原式”查看 PDF 原页。更多操作见[图文笔记和公式](docs/reading-workspace.md)。
 
 <details>
 <summary>中英并排与深色阅读</summary>

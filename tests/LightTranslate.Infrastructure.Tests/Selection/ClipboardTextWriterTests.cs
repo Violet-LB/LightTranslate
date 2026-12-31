@@ -55,6 +55,25 @@ public sealed class ClipboardTextWriterTests
     }
 
     [Fact]
+    public async Task PhotoCopyAndTextCopyShareTheSameOrdering()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = new List<string>();
+        var writer = new ClipboardTextWriter(writes.Add, () => 45, _ => gate.Task);
+        var busy = true;
+        var photo = writer.WritePayloadAsync(() =>
+        {
+            if (busy) throw Busy();
+            writes.Add("photo");
+        }, () => true);
+        busy = false;
+        Assert.Equal(ClipboardWriteResult.Written, await writer.WriteAsync("newer", () => true));
+        gate.SetResult();
+        Assert.Equal(ClipboardWriteResult.Superseded, await photo);
+        Assert.Equal(["newer"], writes);
+    }
+
+    [Fact]
     public async Task ClosedWindowOrReplacedSelectionCancelsTheRetry()
     {
         var writes = 0;

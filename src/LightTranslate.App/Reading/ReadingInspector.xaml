@@ -92,7 +92,7 @@
                         </Border>
                         <TextBlock Text="分类" Style="{StaticResource Quiet}" Margin="0,0,0,7" />
                         <ComboBox x:Name="Category" MinHeight="36" SelectionChanged="Category_Changed" AutomationProperties.Name="摘录分类" />
-                        <TextBlock Text="我的笔记" Style="{StaticResource Quiet}" Margin="0,16,0,7" />
+                        <local:MarginNoteTools x:Name="NoteTools" Margin="0,12,0,4" />
                         <TextBox x:Name="Comment" Style="{StaticResource Multiline}" TextBlock.LineHeight="24" FontSize="14.5" MinHeight="170" MaxHeight="260" MaxLength="20000"
                                  TextChanged="Comment_Changed" AutomationProperties.Name="我的笔记" />
                         <TextBlock x:Name="NoteState" Style="{StaticResource Quiet}" Margin="0,7,0,12" />
@@ -102,7 +102,7 @@
                                 Content="查看另一篇的证据" Margin="0,0,0,7" Visibility="Collapsed" />
                         <Button x:Name="MarkNote" Style="{StaticResource Soft}" Content="摘录本段" Click="Mark_Click" />
                         <Button x:Name="RemoveNote" Style="{StaticResource Tool}" Content="移出摘录" Click="Remove_Click" />
-                        <TextBlock x:Name="NoteAnswer" TextWrapping="Wrap" LineHeight="22" FontSize="13" Margin="0,14,0,0" />
+                        <local:MathTextView x:Name="NoteAnswer" Role="Translation" ReadingScale="0.90" Margin="0,14,0,0"/>
                         <Border Style="{StaticResource Rule}" />
                         <StackPanel x:Name="ResearchTools" Visibility="Collapsed">
                             <Button Tag="Research" Click="Request_Click" Style="{StaticResource Action}" Content="加入研究笔记" Margin="0,0,0,7" />

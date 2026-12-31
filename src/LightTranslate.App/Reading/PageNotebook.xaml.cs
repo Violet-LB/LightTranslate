@@ -77,6 +77,18 @@ public partial class PageNotebook : UserControl
         _visibleNotes = new ListCollectionView(_items) { Filter = MatchNote };
         Entries.ItemsSource = _visibleNotes;
         Kind.ItemsSource = Enum.GetValues<AnnotationKind>().Select(PageAnnotation.Description).ToArray();
+        NoteTools.Attach(Comment);
+        NoteTools.Commit = markup =>
+        {
+            if (_updating || Active is not { } current) return false;
+            var i = _items.IndexOf(current);
+            if (i < 0) return false;
+            Active = current with { Markup = markup };
+            _items[i] = Active;
+            Refresh();
+            Changed?.Invoke();
+            return true;
+        };
     }
 
     internal void LoadNotes(IEnumerable<PageAnnotation> items)
@@ -159,11 +171,13 @@ public partial class PageNotebook : UserControl
         Undo.Visibility = _removed is null ? Visibility.Collapsed : Visibility.Visible;
         Instructions.Visibility = Active is null && !_indexOnly ? Visibility.Visible : Visibility.Collapsed;
         Heading.Text = $"原页笔记  {_items.Count}";
+        NoteTools.Display(Active?.Id.ToString("N"), Active?.Markup);
         if (Active is null) return;
         Location.Text = Active.Locator + "   ·   " + Active.KindName;
         NoteLength.Text = $"{Comment.Text.Length:N0} 字符";
         Placeholder.Visibility = Comment.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var math = Comment.Text.Contains('$');
+        var math = Comment.Text.IndexOfAny(['$', '\\']) >= 0 &&
+            Core.Text.MathTextParser.ParseForDisplay(Comment.Text).Any(p => p.Kind != Core.Text.MathTextKind.Text);
         FormulaPreview.Visibility = math ? Visibility.Visible : Visibility.Collapsed;
         if (math) FormulaPreview.Text = Comment.Text;
     }
@@ -172,7 +186,7 @@ public partial class PageNotebook : UserControl
     {
         if (item is not PageAnnotation note || _filterKind is not null && note.Kind != _filterKind) return false;
         if (_keywords.Length == 0) return true;
-        var value = $"{note.Locator} {note.KindName} {note.Label} {note.Comment} {note.Quote} {note.MarginTranslation}";
+        var value = $"{note.Locator} {note.KindName} {note.Label} {note.Comment} {note.Quote} {note.MarginTranslation} {note.Markup?.SearchText}";
         return _keywords.All(key => value.Contains(key, StringComparison.OrdinalIgnoreCase));
     }
 

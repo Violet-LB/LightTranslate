@@ -70,6 +70,7 @@ public static partial class NotebookExport
                 }
                 else yield return new(Format.Text, (item.Source.Length > 0 ? "我的笔记　" : "") + body);
             }
+            foreach (var part in MarkupParts(item.Markup)) yield return part;
             if (item.Ink is { Preview.Length: > 0 } ink)
             {
                 using var codec = SKCodec.Create(new MemoryStream(ink.Preview, false));
@@ -151,40 +152,8 @@ public static partial class NotebookExport
                     File.WriteAllText(temp, result.ToString());
                     return created.Count > 0 ? "请一起保留图片目录 " + Path.GetFileName(assets) : "";
                 }
-                var unsupported = 0;
-                if (typeset is not null)
-                {
-                    var expanded = new List<Part>();
-                    foreach (var part in parts)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (part.Style is not (Format.Text or Format.Quote) ||
-                            (!part.Text.Contains("$$") && !part.Text.Contains(@"\[")))
-                        { expanded.Add(part); continue; }
-                        var buffer = new StringBuilder();
-                        void Flush()
-                        {
-                            if (buffer.ToString().Trim() is { Length: > 0 } s) expanded.Add(part with { Text = s });
-                            buffer.Clear();
-                        }
-                        foreach (var piece in MathTextParser.Parse(part.Text))
-                        {
-                            if (piece.Kind != MathTextKind.DisplayMath) { buffer.Append(piece.Source); continue; }
-                            if (typeset(piece) is not { Length: > 0 } png) { buffer.Append(piece.Source); unsupported++; continue; }
-                            using var codec = SKCodec.Create(new MemoryStream(png, false));
-                            if (codec is null) { buffer.Append(piece.Source); unsupported++; continue; }
-                            Flush();
-                            expanded.Add(new(Format.Image, piece.Source, png, codec.Info.Width, codec.Info.Height) { Typeset = true });
-                        }
-                        Flush();
-                    }
-                    parts = expanded.ToArray();
-                }
                 using var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write);
-                var resultHint = unsupported == 0 ? "" : $"有 {unsupported} 条公式保留 LaTeX 源码。";
-                if (extension == ".pdf") return resultHint + WritePdf(file, parts, token);
-                NotebookWordWriter.Write(file, parts, token);
-                return resultHint;
+                return WriteDocument(file, parts, token, extension, typeset);
             }, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             File.Move(temp, path, true);

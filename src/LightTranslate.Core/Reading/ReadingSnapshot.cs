@@ -32,6 +32,8 @@ public sealed record ReadingNote(string BlockId, string Category, string Comment
     public string Origin { get; init; } = "";
     public string RelatedBlockId { get; init; } = "";
     public ReadingEvidence? OtherPaper { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MarginMarkup? Markup { get; init; }
 }
 
 /// <summary>与新段落不能一一对应的旧内容，独立保留供人工核对。不会进入新译文或模型请求。</summary>

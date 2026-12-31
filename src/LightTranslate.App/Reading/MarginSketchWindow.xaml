@@ -1,0 +1,89 @@
+<Window x:Class="LightTranslate.App.MarginSketchWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:LightTranslate.App"
+        Title="页边笔记 · 圈画" Width="990" Height="720" MinWidth="510" MinHeight="390"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True"
+        FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="{DynamicResource ReaderInk}"
+        Background="{DynamicResource ReaderPaper}" PreviewKeyDown="Shortcut" Closing="BeforeClose">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="32" ResizeBorderThickness="5" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ReaderStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style x:Key="BrushTool" TargetType="RadioButton" BasedOn="{StaticResource Switch}">
+                <Setter Property="GroupName" Value="DrawingMode"/>
+                <Setter Property="Padding" Value="11,5"/>
+                <EventSetter Event="Checked" Handler="ToolChecked"/>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid Style="{StaticResource WindowLayout}" Background="{DynamicResource ReaderPaper}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <local:CaptionButtons Panel.ZIndex="10"/>
+        <DockPanel Margin="20,10,132,8">
+            <Path Data="{StaticResource IPen}" Style="{StaticResource Glyph}" Width="16" Height="16"
+                  Stroke="{DynamicResource ReaderSun}" Margin="0,0,10,0"/>
+            <TextBlock x:Name="Heading" Style="{StaticResource Section}" Text="圈画图片"/>
+            <TextBlock Text="页边笔记" Style="{StaticResource Quiet}" Margin="14,0,0,0"/>
+        </DockPanel>
+        <Border Grid.Row="1" BorderBrush="{DynamicResource ReaderLine}" BorderThickness="0,0,0,1" Padding="10,2,10,9">
+            <WrapPanel VerticalAlignment="Center">
+                <RadioButton x:Name="Pen" Content="画笔" Tag="Pen" Style="{StaticResource BrushTool}" ToolTip="自由书写  P"/>
+                <RadioButton x:Name="Marker" Content="荧光笔" Tag="Marker" Style="{StaticResource BrushTool}" ToolTip="半透明标记  H"/>
+                <RadioButton x:Name="Ellipse" Content="画圈" Tag="Ellipse" Style="{StaticResource BrushTool}" ToolTip="拖动画椭圆  O"/>
+                <RadioButton x:Name="Box" Content="矩形" Tag="Box" Style="{StaticResource BrushTool}" ToolTip="拖动画框  R"/>
+                <RadioButton x:Name="Arrow" Content="箭头" Tag="Arrow" Style="{StaticResource BrushTool}" ToolTip="拖动画箭头  A"/>
+                <RadioButton x:Name="Erase" Content="橡皮" Tag="Erase" Style="{StaticResource BrushTool}" ToolTip="按笔画擦除  E"/>
+                <Border Style="{StaticResource VRule}" Margin="8,0"/>
+                <StackPanel x:Name="Swatches" Orientation="Horizontal" VerticalAlignment="Center"/>
+                <Slider x:Name="Weight" Minimum="1" Maximum="10" Value="3" Width="76" Margin="8,0,10,0"
+                        VerticalAlignment="Center" ToolTip="笔画粗细" AutomationProperties.Name="笔画粗细"
+                        IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="WeightChanged"/>
+                <Border Style="{StaticResource VRule}" Margin="4,0"/>
+                <Button x:Name="Undo" Style="{StaticResource Small}" Content="撤销" Click="Undo_Click" ToolTip="撤销  Ctrl+Z"/>
+                <Button x:Name="Redo" Style="{StaticResource Small}" Content="重做" Click="Redo_Click" ToolTip="重做  Ctrl+Y"/>
+                <Button x:Name="Clear" Style="{StaticResource Small}" Content="清空笔迹" Click="Clear_Click" ToolTip="保留底图，可撤销"/>
+            </WrapPanel>
+        </Border>
+        <Grid Grid.Row="2" Background="{DynamicResource ReaderField}">
+            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <ScrollViewer x:Name="CanvasView" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                          SizeChanged="ViewportChanged" PreviewMouseWheel="ZoomWheel" Margin="12,12,12,0"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                <Border BorderBrush="{DynamicResource ReaderLine}" BorderThickness="1" Background="White">
+                    <Grid x:Name="Surface" ClipToBounds="True" Width="1200" Height="740">
+                        <Grid.LayoutTransform><ScaleTransform x:Name="Scale"/></Grid.LayoutTransform>
+                        <Image x:Name="Backdrop" Stretch="Fill" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <InkCanvas x:Name="Paper" Background="Transparent" EditingModeInverted="EraseByStroke"
+                                   PreviewMouseLeftButtonDown="BeginShape" PreviewMouseMove="UpdateShape"
+                                   PreviewMouseLeftButtonUp="EndShape" LostMouseCapture="CancelShape"
+                                   AutomationProperties.Name="页边笔记画布"/>
+                        <InkPresenter x:Name="Shape" IsHitTestVisible="False"/>
+                    </Grid>
+                </Border>
+            </ScrollViewer>
+            <DockPanel Grid.Row="1" Margin="14,3,14,3">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Style="{StaticResource Small}" Content="−" Click="ZoomOut" ToolTip="缩小" AutomationProperties.Name="缩小画布"/>
+                    <Button x:Name="FitButton" Style="{StaticResource Small}" Content="适合窗口" Click="ZoomFit" ToolTip="恢复适合窗口"/>
+                    <Button Style="{StaticResource Small}" Content="+" Click="ZoomIn" ToolTip="放大" AutomationProperties.Name="放大画布"/>
+                </StackPanel>
+                <TextBlock x:Name="Status" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="0,0,8,0"
+                           Text="可用鼠标或手写笔。按住 Ctrl 滚轮缩放。"/>
+            </DockPanel>
+        </Grid>
+        <DockPanel Grid.Row="3" Margin="16,12,16,14">
+            <Button x:Name="Apply" DockPanel.Dock="Right" Style="{StaticResource Action}" Content="放入笔记"
+                    Click="Save_Click" ToolTip="保留可编辑笔迹  Ctrl+S" Margin="6,0,0,0"/>
+            <Button x:Name="Cancel" DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="取消" Click="Cancel_Click"/>
+            <TextBlock Style="{StaticResource Quiet}" Text="图注" VerticalAlignment="Center" Margin="0,0,9,0"/>
+            <TextBox x:Name="Caption" Style="{StaticResource Field}" Margin="0,0,14,0" AutomationProperties.Name="图片说明"
+                     ToolTip="可选。会随图片一起导出。" VerticalContentAlignment="Center"/>
+        </DockPanel>
+    </Grid>
+</Window>

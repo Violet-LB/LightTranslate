@@ -98,6 +98,8 @@ public partial class App : System.Windows.Application
                     if (e.Args.Contains("--annotate", StringComparer.OrdinalIgnoreCase)) reader.OpenPageNotes();
                     else if (e.Args.Contains("--margins",StringComparer.OrdinalIgnoreCase)) reader.SetMargins(true);
                 }
+                else if (reader != null && e.Args.Contains("--margin-example", StringComparer.OrdinalIgnoreCase))
+                    await reader.ShowMarginExampleAsync();
                 else if (e.Args.Contains("--example", StringComparer.OrdinalIgnoreCase))
                     reader?.LoadSnapshot(ReadingSnapshot.Example());
             }

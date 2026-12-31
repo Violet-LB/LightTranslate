@@ -213,6 +213,18 @@ public sealed class DocumentBlockClassifierTests
     }
 
     [Fact]
+    public void SmallStudyWithASampleCountStaysTranslatable()
+    {
+        foreach (var paragraph in new[]
+        {
+            "We train with a batch size of 128 sequences (128 × 256 tokens = 32,768 tokens per batch).",
+            "The study included all eligible visits (n = 524) from the validation set.",
+            "本次实验共使用 n = 25 个独立样本。"
+        })
+            Assert.Equal(DocumentBlockKind.Body, DocumentBlockClassifier.Classify(Request(paragraph)));
+    }
+
+    [Fact]
     public void Classify_ProseLineWithUnitSymbols_IsNotFormula()
     {
         // 实测真实正文行：只有 ± 与 − 两个"弱符号"、字号等于正文、以句点收尾 → 必须翻译。

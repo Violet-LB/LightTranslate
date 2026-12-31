@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <Content Include="..\..\tests\assets\paper-margins.pdf"
+             Link="examples\Margins-example.pdf"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\assets\examples\Method-example.pdf"
              Link="examples\Method-example.pdf"
              CopyToOutputDirectory="PreserveNewest"
@@ -60,7 +64,7 @@
     <Authors>LightTranslate</Authors>
     <Description>轻译 · 双语研读、划词翻译与本地 OCR</Description>
     <!-- 版本号唯一真源：发布脚本与安装器都从这里读取。 -->
-    <VersionPrefix>2.5.0</VersionPrefix>
+    <VersionPrefix>2.6.0</VersionPrefix>
     <ApplicationIcon>Assets\LightTranslate.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

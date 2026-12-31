@@ -39,6 +39,14 @@
                     <ComboBoxItem Content="自动布局"/><ComboBoxItem Content="左右两侧"/><ComboBoxItem Content="仅左侧"/><ComboBoxItem Content="仅右侧"/>
                 </ComboBox>
                 <Button x:Name="OpenAll" Tag="All" Style="{StaticResource SideAction}" Content="展开本页" Margin="1,0,5,0" Click="Action" ToolTip="在页边展开本页的所有译注，不会发起翻译"/>
+                <Button x:Name="NoteIndex" Tag="Notes" Style="{StaticResource SideAction}" Visibility="Collapsed"
+                        Click="Action" ToolTip="在侧栏按记号、配图和颜色查找笔记  Ctrl+Shift+N" Margin="0,0,6,0"
+                        AutomationProperties.Name="打开笔记索引" Foreground="{DynamicResource ReaderAccent}">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource INote}" Style="{StaticResource Glyph}" Width="13" Height="13"/>
+                        <TextBlock x:Name="NoteCount" Margin="5,0,0,0"/>
+                    </StackPanel>
+                </Button>
                 <TextBlock x:Name="Instructions" Text="拖选文字 · 双击选词 · Alt 拖框" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource Quiet}" TextWrapping="NoWrap" />
             </DockPanel>
         </Border>
@@ -77,6 +85,11 @@
                             <Button x:Name="Dismiss" Style="{StaticResource ToolIcon}" DockPanel.Dock="Right" Padding="3,3" Width="24" Height="24" Click="Action" Tag="Close" ToolTip="收起这条译注，不删除内容" AutomationProperties.Name="收起译注">
                                 <Path Style="{StaticResource Glyph}" Data="{StaticResource IClose}" Width="11" Height="11"/>
                             </Button>
+                            <Button x:Name="CardMenu" Style="{StaticResource ToolIcon}" DockPanel.Dock="Right" Padding="3"
+                                    Width="24" MinHeight="24" Visibility="Collapsed" Click="OpenCardMenu"
+                                    ToolTip="复制、固定或恢复自动对齐" AutomationProperties.Name="更多译注操作">
+                                <Path Style="{StaticResource Glyph}" Data="{StaticResource IMore}" Width="15" Height="12"/>
+                            </Button>
                             <Button x:Name="Copy" Style="{StaticResource ToolIcon}" DockPanel.Dock="Right" Padding="3" Width="25" Height="24" Tag="Copy" Click="Action" ToolTip="复制译文" AutomationProperties.Name="复制译文">
                                 <Path Style="{StaticResource Glyph}" Data="{StaticResource ICopy}" Width="13" Height="13"/>
                             </Button>
@@ -104,23 +117,52 @@
                                     <Image x:Name="PicturePreview" Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="172"
                                            RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="笔记原图"/>
                                 </Border>
-                                <TextBox x:Name="Excerpt" IsReadOnly="True" IsReadOnlyCaretVisible="False" IsUndoEnabled="False"
-                                         Foreground="{DynamicResource ReaderSubtle}" FontFamily="{StaticResource BookText}" FontSize="14"
-                                         TextBlock.LineHeight="22" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Padding="0"
-                                         AutomationProperties.Name="摘录原文" VerticalScrollBarVisibility="Auto"/>
+                                <Button x:Name="DrawPicture" Style="{StaticResource Soft}" Content="圈画原图副本" HorizontalAlignment="Left"
+                                        Visibility="{Binding Visibility, ElementName=PictureFrame}" Margin="0,0,0,6" Padding="8,3"
+                                        Click="DrawPicture_Click" ToolTip="在副本上做标记，原始截图仍可放大查看"/>
+                                <local:MathTextView x:Name="Excerpt" Role="Original" ReadingScale=".84" LineFactor=".94"
+                                                    AutomationProperties.Name="摘录原文" VerticalScrollBarVisibility="Auto"/>
                                 <TextBox x:Name="RegionText" Style="{StaticResource Manuscript}" MaxHeight="205" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                          FontSize="14" MaxLength="8000" Padding="5" AcceptsReturn="True" TextChanged="TextChanged" AutomationProperties.Name="核对框内原文" Visibility="Collapsed"/>
+                                <WrapPanel Visibility="{Binding Visibility, ElementName=RegionText}" Margin="0,4,0,2">
+                                    <TextBlock x:Name="MarkLabel" Text="高亮" Style="{StaticResource Quiet}" Margin="3,0,5,0" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" x:Name="PendingMarks"/>
+                                    <Button x:Name="PendingPaste" Style="{StaticResource SideAction}" Width="26" Padding="2"
+                                            Tag="AttachSelection" Click="Action" ToolTip="保留选文并粘贴图片  Ctrl+V"
+                                            AutomationProperties.Name="为选文粘贴图片">
+                                        <Path Style="{StaticResource Glyph}" Data="{StaticResource IClipboard}" Width="14" Height="14"/>
+                                    </Button>
+                                </WrapPanel>
                                 <local:MathTextView x:Name="Translated" Role="Translation" ReadingScale="1.01" Visibility="Collapsed"/>
+                                <Button x:Name="FormulaSource" Tag="FormulaSource" Click="Action" Style="{StaticResource Soft}"
+                                        HorizontalAlignment="Left" Margin="0,5,0,0" Padding="7,3" Visibility="Collapsed"
+                                        ToolTip="放大原 PDF 这段内容，核对分式、上下标和符号。可另存一份圈画到笔记。">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource Glyph}" Data="{StaticResource IFocus}" Width="14" Height="14"/>
+                                        <TextBlock Margin="5,0,0,0" Text="核对原式"/>
+                                    </StackPanel>
+                                </Button>
                                 <TextBlock x:Name="NoteStatus" Margin="0,6,0,0" Style="{StaticResource Quiet}" TextWrapping="Wrap"/>
                                 <Button x:Name="ReferenceLink" Tag="Reference" Click="Action" Style="{StaticResource Small}"
                                         HorizontalAlignment="Left" Margin="0,6,0,0" Padding="3,2"
                                         Foreground="{DynamicResource ReaderAccent}" Visibility="Collapsed"
                                         ToolTip="就地预览本段引用，按 R 切换，Esc 收起"/>
-                                <Border x:Name="Personal" BorderThickness="2,0,0,0" BorderBrush="{DynamicResource ReaderLine}" Margin="0,10,0,0" Padding="8,0,0,0">
+                                <Border x:Name="Personal" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ReaderLine}" Margin="0,9,0,0" Padding="0,6,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="我的笔记" Style="{StaticResource Quiet}" Foreground="{DynamicResource ReaderAccent}"/>
-                                        <TextBox x:Name="Comment" Style="{StaticResource Manuscript}" FontSize="14.5" TextWrapping="Wrap" BorderThickness="0"
-                                                 AcceptsReturn="True" MinHeight="72" MaxHeight="208" MaxLength="24000" VerticalScrollBarVisibility="Auto" Padding="0,5" TextChanged="TextChanged" AutomationProperties.Name="页边批注"/>
+                                        <local:MarginNoteTools x:Name="NoteTools"/>
+                                        <Grid>
+                                            <TextBox x:Name="Comment" Style="{StaticResource Multiline}" FontSize="14" TextWrapping="Wrap" BorderThickness="1"
+                                                     TextBlock.LineHeight="23" AcceptsReturn="True" MinHeight="56" MaxHeight="208" MaxLength="24000"
+                                                     VerticalScrollBarVisibility="Auto" Padding="5,4" TextChanged="TextChanged" AutomationProperties.Name="页边批注"/>
+                                            <TextBlock x:Name="Prompt" IsHitTestVisible="False" Text="写想法或粘贴图片" Margin="9,6,5,0" Style="{StaticResource Quiet}"/>
+                                        </Grid>
+                                        <Border x:Name="MathPanel" Margin="0,7,0,0" Background="{DynamicResource ReaderPanel}"
+                                                CornerRadius="4" Padding="8,5" Visibility="Collapsed">
+                                            <StackPanel>
+                                                <TextBlock Text="公式预览" Style="{StaticResource Quiet}"/>
+                                                <local:MathTextView x:Name="NoteMath" Role="Translation" ReadingScale="0.92"/>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -161,6 +203,7 @@
                             ToolTip="仅查译所选文字  Ctrl+Enter"/>
                     <Button x:Name="MarkText" Style="{StaticResource Small}" Click="TextTool_Click" Tag="ToMargin" Content="页边译注"
                             ToolTip="把选中文字放到页边，核对后翻译或做笔记" Focusable="False"/>
+                    <StackPanel Orientation="Horizontal" x:Name="QuickMarks"/>
                     <Button Style="{StaticResource Small}" Click="TextTool_Click" Tag="Dismiss" Padding="6,2" Focusable="False"
                             ToolTip="取消选择  Esc" AutomationProperties.Name="取消选择">
                         <Path Style="{StaticResource Glyph}" Data="{StaticResource IClose}" Width="10" Height="10"/>

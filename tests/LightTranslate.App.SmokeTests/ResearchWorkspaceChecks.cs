@@ -109,8 +109,13 @@ internal static class ResearchWorkspaceChecks
             var manual = new ReadingGuideWindow(1);
             Display(manual);
             Settle();
-            check(manual.Rows.Children.Count == 9, "笔记帮助保留原有七项并增加图文手写和放大续写");
+            check(manual.Rows.Children.Count == 13, "笔记帮助保留原有九项并增加粘图、圈画、索引和存档说明");
             Capture(manual,"handbook");
+            foreach (var topic in new[] { "把截图放进页边笔记", "在图片上做标记", "按颜色找回原文", "保存带笔迹的图文笔记", "确认分子、分母与上下标" })
+            {
+                manual.Filter.Text = topic;
+                check(manual.Rows.Children.Count == 1 && manual.Rows.Children[0] is Border, "可从手册找到" + topic);
+            }
             manual.Filter.Text = "对着图读懂方法";
             check(manual.Rows.Children.Count == 1 && manual.Rows.Children[0] is Border, "可从笔记帮助搜索方法导读");
             manual.Filter.Text = "图文手写";

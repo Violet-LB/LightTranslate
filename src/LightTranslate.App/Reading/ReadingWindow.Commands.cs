@@ -28,6 +28,7 @@ public partial class ReadingWindow
         }
         if (reading)
         {
+            if (HasNotes) Actions.Add("按颜色和记号查找笔记", "Ctrl+Shift+N", "INote", "筛选 配图 图注 高亮 疑问 索引", ShowNoteIndex);
             Actions.Add("方法导读", "F4", "IPicture", "框架图 论文方法 步骤 串讲 复述 手写 笔记", () => _ = OpenMethodAsync());
             if (_snapshot?.Layout.Kind == DocumentKind.Pdf)
                 Actions.Add(!_pdfAvailable ? "关联原件并恢复页边译注" : _marginMode ? "返回段落阅读" : "页边译注",
@@ -91,6 +92,7 @@ public partial class ReadingWindow
         Tool("试读双语示例", "", "IBook", "示例 数据 核对", "Example");
         Tool("试读方法图导读", "", "IPicture", "方法导读 复述 教学 手写 原图 框架图", "MethodExample");
         Tool("试写原页笔记", "", "IPageEdit", "示例 图表 公式 单字", "NoteExample");
+        Tool("试写页边图文笔记", "", "IPen", "示例 译注 粘贴 截图 颜色 高亮 公式 圈画", "MarginExample");
         Actions.Open();
     }
 }

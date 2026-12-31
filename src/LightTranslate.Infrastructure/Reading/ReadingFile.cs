@@ -6,7 +6,7 @@ using LightTranslate.Infrastructure.Storage;
 
 namespace LightTranslate.Infrastructure.Reading;
 
-/// <summary>显式保存的研读文件。只持久化文档文字、版面及读者修改，不附带原 PDF、位图或任何配置。</summary>
+/// <summary>显式保存的研读文件。包含笔记图片和笔迹，不附带原 PDF 或应用配置。</summary>
 public static class ReadingFile
 {
     public const string Extension = ".qyread";
@@ -30,7 +30,8 @@ public static class ReadingFile
         if (!IsValid(snapshot)) throw new InvalidDataException("研读数据不完整。");
         var protectedBytes = await Task.Run(() =>
         {
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, Format);
+            var stored = snapshot with { Version = MarginMarkup.StorageVersion(snapshot) };
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(stored, Format);
             try
             {
                 if (bytes.Length > MaxBytes)
@@ -77,7 +78,7 @@ public static class ReadingFile
 
     internal static bool IsValid(ReadingSnapshot s)
     {
-        if (s.Version != 1 || s.Layout?.Blocks is not { Count: > 0 } ||
+        if (s.Version is not (1 or 2) || s.Layout?.Blocks is not { Count: > 0 } ||
             s.Layout.Pages is null || s.Layout.Warnings is null || s.Layout.SourcePath is null ||
             s.Layout.Title is null || s.Notes is null || s.Revised is null || s.Flagged is null ||
             s.Glossary is null || s.Glossary.Count > 100 || !Enum.IsDefined(s.Mode) ||
@@ -107,6 +108,7 @@ public static class ReadingFile
                    ReadingNote.Categories.Contains(n.Category)) &&
                s.Notes.Select(n => n.BlockId).Distinct().Count() == s.Notes.Count &&
                s.Revised.All(ids.Contains) && s.Flagged.Count <= ids.Count && s.Flagged.All(ids.Contains) &&
+               MarginMarkup.FitsBook(s) &&
                s.Glossary.All(g => g?.Source is not null && g.Target is not null &&
                    GlossaryEntry.TryCreate(g.Source, g.Target, out _));
     }

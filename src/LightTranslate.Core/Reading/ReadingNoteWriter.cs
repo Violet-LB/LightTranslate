@@ -13,6 +13,18 @@ public static class ReadingNoteWriter
         var anchors = index.ToDictionary(anchor => anchor.Id, StringComparer.Ordinal);
         var notes = snapshot.Notes.ToDictionary(n => n.BlockId, StringComparer.Ordinal);
         var result = new StringBuilder().Append("# ").AppendLine(Plain(layout.Title)).AppendLine();
+        void Attach(MarginMarkup? markup)
+        {
+            if (markup == null) return;
+            if (markup.Description.Length > 0) result.Append("**标记**　").AppendLine(markup.Description).AppendLine();
+            foreach (var picture in markup.Pictures)
+            {
+                if (imageDirectory != null)
+                    result.Append("![笔记配图](").Append(Uri.EscapeDataString(imageDirectory))
+                        .Append("/note-").Append(picture.Id.ToString("N")).AppendLine(".png)").AppendLine();
+                if (picture.Caption.Length > 0) result.Append("图注　").AppendLine(Plain(picture.Caption)).AppendLine();
+            }
+        }
         if (snapshot.IsExample) result.AppendLine("轻译本地教学示例，数据为演算用的假设值。").AppendLine();
         var source = Path.GetFileName(layout.SourcePath);
         if (source.Length > 0)
@@ -35,9 +47,10 @@ public static class ReadingNoteWriter
                 if (note.Quote.Length > 0)
                     result.Append("> ").AppendLine(Quote(note.Quote)).AppendLine();
                 if (note.MarginTranslation.Length > 0)
-                    result.Append("**译文**　").AppendLine(note.MarginTranslation).AppendLine();
+                    result.Append("**译文**　").AppendLine(Plain(note.MarginTranslation)).AppendLine();
                 if (note.Comment.Length > 0)
                     result.Append("**我的笔记**　").AppendLine(Plain(note.Comment)).AppendLine();
+                Attach(note.Markup);
             }
         }
         foreach (var anchor in index)
@@ -102,6 +115,7 @@ public static class ReadingNoteWriter
             }
             if (!string.IsNullOrWhiteSpace(note.Comment))
                 result.Append("**我的笔记**　").AppendLine(Plain(note.Comment)).AppendLine();
+            Attach(note.Markup);
             if (!string.IsNullOrWhiteSpace(note.Analysis))
                 result.Append("**AI 解读（未经核实）**　").AppendLine(Plain(note.Analysis)).AppendLine();
         }

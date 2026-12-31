@@ -420,6 +420,7 @@ public partial class MarginPaper
         if (bottom<0 || top>height || right<minX || left>maxX || maxX-minX<60 || height<55)
         { TextTools.Visibility=Visibility.Collapsed; return; }
         TextTools.MaxWidth=maxX-minX;
+        QuickMarks.Visibility = Show(maxX - minX >= 355);
         TextTools.Visibility=Visibility.Visible;
         TextTools.Measure(new Size(TextTools.MaxWidth,double.PositiveInfinity));
         var size=TextTools.DesiredSize;

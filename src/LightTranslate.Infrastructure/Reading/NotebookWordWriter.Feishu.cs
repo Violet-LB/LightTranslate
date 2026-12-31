@@ -117,7 +117,7 @@ internal static partial class NotebookWordWriter
                     Finish();
                     return;
                 }
-                foreach (var piece in MathTextParser.Parse(text))
+                foreach (var piece in MathTextParser.ParseForDisplay(text))
                 {
                     token.ThrowIfCancellationRequested();
                     if (piece.Kind == MathTextKind.Text) { Plain(piece.Content); continue; }

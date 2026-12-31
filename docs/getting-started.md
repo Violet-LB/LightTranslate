@@ -40,6 +40,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-reading-w
 
 ### 3. 离线试读
 
+在 2.6 的源码构建中，可直接打开带译文、可编辑圈画和公式的演示。
+
+```powershell
+.\src\LightTranslate.App\bin\Release\net8.0-windows10.0.17763.0\LightTranslate.exe --offline --margin-example
+```
+
+要从一张未做笔记的原页开始，使用下面的入口。
+
 ```powershell
 .\src\LightTranslate.App\bin\Release\net8.0-windows10.0.17763.0\LightTranslate.exe --offline --margins tests\assets\paper-margins.pdf
 ```

@@ -7,7 +7,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using LightTranslate.Core.Text;
 using LightTranslate.Core.Translation;
-using WpfMath.Controls;
 using RichTextBox = System.Windows.Controls.RichTextBox;
 using Brushes = System.Windows.Media.Brushes;
 using FontFamily = System.Windows.Media.FontFamily;
@@ -24,15 +23,19 @@ public sealed class MathTextView : RichTextBox
     internal static FontFamily ReadingFontFamily { get; } = new("Noto Sans SC, Microsoft YaHei UI");
     private readonly List<FrameworkElement> _formulas = [];
     private readonly List<ContextMenu> _formulaMenus = [];
+    private readonly List<(TextElement Element, int Start, int Length)> _sourceRanges = [];
+    private FlowDocument? _mappedDocument;
     private double _renderedWidth;
     private bool _reflowPending;
     public bool EnableFormulaInteraction { get; set; } = true;
     public event Action<string>? FormulaCopyRequested;
+    internal event Action<string>? SelectionCopyRequested;
     internal IReadOnlyList<FrameworkElement> FormulaElements => _formulas;
 
     public MathTextView()
     {
         IsReadOnly = true;
+        IsUndoEnabled = false;
         IsDocumentEnabled = true;
         BorderThickness = new Thickness(0);
         Padding = new Thickness(0);
@@ -43,14 +46,15 @@ public sealed class MathTextView : RichTextBox
         SetResourceReference(SelectionBrushProperty, "AccentSoftBrush");
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         Unloaded += (_, _) => CloseFormulaMenus();
+        CommandManager.AddPreviewExecutedHandler(this, CopyWithMath);
         SizeChanged += (_, _) =>
         {
-            if (_reflowPending || Math.Abs(ActualWidth - _renderedWidth) < 24) return;
+            if (_formulas.Count == 0 || _reflowPending || Math.Abs(ActualWidth - _renderedWidth) < 12) return;
             _reflowPending = true;
             Dispatcher.BeginInvoke(() =>
             {
                 _reflowPending = false;
-                if (IsVisible && Math.Abs(ActualWidth - _renderedWidth) >= 24) RenderText();
+                if (IsVisible && _formulas.Count > 0 && Math.Abs(ActualWidth - _renderedWidth) >= 12) RenderText();
             }, DispatcherPriority.Loaded);
         };
     }
@@ -63,7 +67,11 @@ public sealed class MathTextView : RichTextBox
 
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
         nameof(Text), typeof(string), typeof(MathTextView),
-        new PropertyMetadata(string.Empty, (owner, _) => ((MathTextView)owner).RenderText()));
+        new PropertyMetadata(string.Empty, (owner, change) =>
+        {
+            var view = (MathTextView)owner;
+            if (!view.AppendStream(change.OldValue as string, change.NewValue as string)) view.RenderText();
+        }));
 
     public ReadingRole Role
     {
@@ -96,8 +104,57 @@ public sealed class MathTextView : RichTextBox
         nameof(Highlight), typeof(string), typeof(MathTextView),
         new PropertyMetadata(string.Empty, (owner, _) => ((MathTextView)owner).RenderText()));
 
-    private void AddText(Paragraph paragraph, string text)
+    // WPF 的 TextRange.Text 会省略嵌入控件。用显示元素对应的原文区间恢复选中的公式及分隔符。
+    internal string SelectedSource
     {
+        get
+        {
+            if (Selection.IsEmpty) return "";
+            if (_formulas.Count == 0 || _mappedDocument != Document) return Selection.Text;
+            var start = Selection.Start;
+            var end = Selection.End;
+            if (start.CompareTo(Document.ContentStart) <= 0 && end.CompareTo(Document.ContentEnd) >= 0)
+                return Text;
+            int? first = null;
+            var last = 0;
+            foreach (var (element, position, length) in _sourceRanges)
+            {
+                if (element.ContentEnd.CompareTo(start) <= 0) continue;
+                if (element.ContentStart.CompareTo(end) >= 0) break;
+                var from = element is Run && start.CompareTo(element.ContentStart) > 0
+                    ? Math.Clamp(element.ContentStart.GetOffsetToPosition(start), 0, length) : 0;
+                var to = element is Run && end.CompareTo(element.ContentEnd) < 0
+                    ? Math.Clamp(element.ContentStart.GetOffsetToPosition(end), 0, length) : length;
+                first ??= position + from;
+                last = position + to;
+            }
+            return first is int index && last >= index && last <= Text.Length ? Text[index..last] : Selection.Text;
+        }
+    }
+
+    private async void CopyWithMath(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (e.Command != ApplicationCommands.Copy || Selection.IsEmpty || _formulas.Count == 0) return;
+        var selected = SelectedSource;
+        if (selected.Length == 0) return;
+        e.Handled = true;
+        if (SelectionCopyRequested is { } copy) copy(selected);
+        else
+        {
+            var document = Document;
+            await PlainTextCopy.WriteAsync(selected, () => IsVisible && Document == document);
+        }
+    }
+
+    private void AddText(Paragraph paragraph, string text, int offset = -1)
+    {
+        void Append(int from, int length, bool highlighted = false)
+        {
+            var run = new Run(text.Substring(from, length));
+            if (highlighted) run.SetResourceReference(TextElement.BackgroundProperty, "ReaderMark");
+            paragraph.Inlines.Add(run);
+            if (offset >= 0) _sourceRanges.Add((run, offset + from, length));
+        }
         var term = Highlight;
         var start = 0;
         if (!string.IsNullOrWhiteSpace(term))
@@ -106,14 +163,12 @@ public sealed class MathTextView : RichTextBox
             {
                 var found = text.IndexOf(term, start, StringComparison.OrdinalIgnoreCase);
                 if (found < 0) break;
-                if (found > start) paragraph.Inlines.Add(new Run(text[start..found]));
-                var run = new Run(text.Substring(found, term.Length));
-                run.SetResourceReference(TextElement.BackgroundProperty, "ReaderMark");
-                paragraph.Inlines.Add(run);
+                if (found > start) Append(start, found - start);
+                Append(found, term.Length, true);
                 start = found + term.Length;
             }
         }
-        if (start < text.Length) paragraph.Inlines.Add(new Run(text[start..]));
+        if (start < text.Length) Append(start, text.Length - start);
     }
 
     public int RenderedFormulaCount { get; private set; }
@@ -142,11 +197,13 @@ public sealed class MathTextView : RichTextBox
     }
 
     internal static string SystemFontFor(string latex) =>
-        latex.IndexOfAny(['ℂ', 'ℍ', 'ℕ', 'ℙ', 'ℚ', 'ℝ', 'ℤ']) >= 0
+        latex.IndexOfAny(['ℂ', 'ℍ', 'ℕ', 'ℙ', 'ℚ', 'ℝ', 'ℤ', '⋮', '⋱', '⋰', '↦', '≔', '⟹', '⟸', '⟺', '⟵', '⟶', '⟷']) >= 0
             ? "Cambria Math" : "Microsoft YaHei UI";
 
     private void RenderText()
     {
+        _mappedDocument = null;
+        _sourceRanges.Clear();
         CloseFormulaMenus();
         _formulaMenus.Clear();
         _formulas.Clear();
@@ -209,7 +266,58 @@ public sealed class MathTextView : RichTextBox
             Document = document;
             return;
         }
-        Paragraph? paragraph = null;
+        var parts = MathTextParser.ParseForDisplay(Text ?? string.Empty);
+        AppendParts(document, parts, 0, 0, null);
+        Document = document;
+        _mappedDocument = document;
+    }
+
+    // 增量输出时只重排最后一条完整公式之后的文字。先比较所有已显示公式的边界，
+    // 遇到补全围栏、货币符号歧义、重译或分隔符变化，仍从完整源码重新排版。
+    private bool AppendStream(string? prior, string? value)
+    {
+        if (prior == null || value == null || value.Length <= prior.Length ||
+            _formulas.Count == 0 || _mappedDocument != Document || FallbackFormulaCount > 0 ||
+            !string.IsNullOrEmpty(Highlight) || Role == ReadingRole.Code ||
+            Math.Abs(ActualWidth - _renderedWidth) >= 12 || !value.StartsWith(prior, StringComparison.Ordinal))
+            return false;
+        var parts = MathTextParser.ParseForDisplay(value);
+        var offset = 0;
+        var through = 0;
+        var range = -1;
+        for (var i = 0; i < _formulas.Count; i++)
+        {
+            while (++range < _sourceRanges.Count && _sourceRanges[range].Element is Run) { }
+            if (range >= _sourceRanges.Count) return false;
+            while (through < parts.Count && parts[through].Kind == MathTextKind.Text)
+                offset += parts[through++].Source.Length;
+            if (through >= parts.Count || _sourceRanges[range].Start != offset ||
+                _sourceRanges[range].Length != parts[through].Source.Length) return false;
+            offset += parts[through++].Source.Length;
+        }
+        var retained = _sourceRanges[range].Element;
+        var paragraph = retained.Parent as Paragraph;
+        var block = retained as Block ?? paragraph;
+        if (block == null || block.Parent != Document ||
+            paragraph != null && retained is not InlineUIContainer) return false;
+        BeginChange();
+        try
+        {
+            _mappedDocument = null;
+            while (Document.Blocks.LastBlock is { } tail && tail != block) Document.Blocks.Remove(tail);
+            if (paragraph != null)
+                while (paragraph.Inlines.LastInline is { } end && end != retained) paragraph.Inlines.Remove(end);
+            _sourceRanges.RemoveRange(range + 1, _sourceRanges.Count - range - 1);
+            AppendParts(Document, parts, through, offset, paragraph);
+            _mappedDocument = Document;
+            return true;
+        }
+        finally { EndChange(); }
+    }
+
+    private void AppendParts(FlowDocument document, IReadOnlyList<MathTextPart> parts, int indexOfFirst, int offset,
+        Paragraph? paragraph)
+    {
         Paragraph CurrentParagraph()
         {
             if (paragraph is not null) return paragraph;
@@ -218,19 +326,25 @@ public sealed class MathTextView : RichTextBox
             return paragraph;
         }
 
-        foreach (var part in MathTextParser.Parse(Text ?? string.Empty))
+        var track = parts.Any(p => p.Kind != MathTextKind.Text);
+        for (var partIndex = indexOfFirst; partIndex < parts.Count; partIndex++)
         {
+            var part = parts[partIndex];
+            var position = offset;
+            offset += part.Source.Length;
             if (part.Kind == MathTextKind.Text)
             {
-                var lines = part.Content.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+                var lines = part.Content.Split('\n');
                 for (var index = 0; index < lines.Length; index++)
                 {
+                    var line = lines[index].AsSpan().TrimEnd('\r');
                     if (index > 0)
                     {
-                        if (lines[index].Length == 0 || lines[index - 1].Length == 0) paragraph = null;
+                        if (line.IsEmpty || lines[index - 1] is "" or "\r") paragraph = null;
                         else CurrentParagraph().Inlines.Add(new LineBreak());
                     }
-                    if (lines[index].Length > 0) AddText(CurrentParagraph(), lines[index]);
+                    if (!line.IsEmpty) AddText(CurrentParagraph(), lines[index][..line.Length], track ? position : -1);
+                    position += lines[index].Length + 1;
                 }
                 continue;
             }
@@ -241,6 +355,7 @@ public sealed class MathTextView : RichTextBox
                 var fallback = new Run(part.Source) { ToolTip = "此公式暂无法排版，已保留完整 LaTeX" };
                 fallback.SetResourceReference(TextElement.BackgroundProperty, "DangerSoftBrush");
                 CurrentParagraph().Inlines.Add(fallback);
+                _sourceRanges.Add((fallback, position, part.Source.Length));
                 continue;
             }
             var host = new Border
@@ -253,7 +368,7 @@ public sealed class MathTextView : RichTextBox
             if (EnableFormulaInteraction) AttachFormulaActions(host, part);
             formula.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
             // 预留文档视图内边距、公式块左右留白及像素取整余量。
-            var availableWidth = Math.Max(160, ActualWidth > 0 ? ActualWidth - 32 : 300);
+            var availableWidth = Math.Max(64, ActualWidth > 0 ? ActualWidth - 32 : 300);
             if (part.Kind == MathTextKind.DisplayMath || formula.DesiredSize.Width > availableWidth)
             {
                 // 宽卡片中适度收拢长公式；窄卡片保留可读字号并允许横向滚动。
@@ -274,17 +389,20 @@ public sealed class MathTextView : RichTextBox
                     VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                     HorizontalContentAlignment = HorizontalAlignment.Center
                 };
-                document.Blocks.Add(new BlockUIContainer(host) { Margin = new Thickness(0, 4, 0, 16) });
+                var block = new BlockUIContainer(host) { Margin = new Thickness(0, 4, 0, Role == ReadingRole.Translation ? 9 : 16) };
+                document.Blocks.Add(block);
+                _sourceRanges.Add((block, position, part.Source.Length));
             }
             else
             {
-                CurrentParagraph().Inlines.Add(new InlineUIContainer(host)
+                var inline = new InlineUIContainer(host)
                 {
                     BaselineAlignment = BaselineAlignment.Center
-                });
+                };
+                CurrentParagraph().Inlines.Add(inline);
+                _sourceRanges.Add((inline, position, part.Source.Length));
             }
         }
-        Document = document;
     }
 
     private bool TryAddTable(FlowDocument document, string text)
@@ -345,7 +463,11 @@ public sealed class MathTextView : RichTextBox
             StaysOpenOnClick = true
         };
         var copy = new MenuItem { Header = "复制这条公式", ToolTip = "保留完整 LaTeX 和公式分隔符" };
-        copy.Click += (_, _) => FormulaCopyRequested?.Invoke(part.Source);
+        copy.Click += async (_, _) =>
+        {
+            if (FormulaCopyRequested is { } request) request(part.Source);
+            else await PlainTextCopy.WriteAsync(part.Source, () => IsVisible && _formulas.Contains(host));
+        };
         menu.Items.Add(new MenuItem { Header = "公式细读", IsEnabled = false });
         menu.Items.Add(previewItem);
         menu.Items.Add(new Separator { Style = new Style(typeof(Separator)) });
@@ -385,12 +507,18 @@ public sealed class MathTextView : RichTextBox
     {
         if (latex.Length > 8000 || latex.Count(c => c == '\\') > 256) return false;
         var depth = 0;
-        foreach (var c in latex)
+        for (var i = 0; i < latex.Length; i++)
         {
+            var c = latex[i];
+            if (c == '\\' && i + 1 < latex.Length && latex[i + 1] is '{' or '}' or '\\')
+            {
+                i++;
+                continue;
+            }
             if (c == '{' && ++depth > 64) return false;
-            if (c == '}') depth--;
+            if (c == '}' && --depth < 0) return false;
         }
-        return true;
+        return depth == 0;
     }
 
     private FrameworkElement? CreateFormula(MathTextPart part)
@@ -404,32 +532,15 @@ public sealed class MathTextView : RichTextBox
         try
         {
             var prepared = LatexRenderPolicy.Prepare(part.Content);
-            if (MathFontFormulaView.IsRequired(prepared))
+            var scale = (part.Kind == MathTextKind.DisplayMath ? 21 : 16) * ReadingScale;
+            var control = new MathFontFormulaView(prepared, scale)
             {
-                var bold = new MathFontFormulaView(prepared, (part.Kind == MathTextKind.DisplayMath ? 21 : 16) * ReadingScale)
-                {
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                AutomationProperties.SetName(bold, part.Source);
-                RenderedFormulaCount++;
-                return bold;
-            }
-            var control = new FormulaControl
-            {
-                Scale = (part.Kind == MathTextKind.DisplayMath ? 21 : 16) * ReadingScale,
-                SystemTextFontName = SystemFontFor(prepared),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            control.SetResourceReference(ForegroundProperty, "TextBrush");
-            control.Formula = prepared;
             AutomationProperties.SetName(control, part.Source);
-            if (!control.HasError)
-            {
-                RenderedFormulaCount++;
-                return control;
-            }
+            RenderedFormulaCount++;
+            return control;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

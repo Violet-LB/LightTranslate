@@ -25,6 +25,15 @@ public partial class ReadingInspector : UserControl
     {
         InitializeComponent();
         Category.ItemsSource = ReadingNote.Categories;
+        NoteTools.Attach(Comment);
+        NoteTools.Commit = markup =>
+        {
+            if (_setting || _row is not { } row) return false;
+            _removedNote = null;
+            var note = row.Note ?? new ReadingNote(row.Block.Id, ReadingNote.Categories[0], Comment.Text);
+            ChangeNote(note with { Markup = markup });
+            return true;
+        };
         Answer.FormulaCopyRequested += text => CopyFormula?.Invoke(text);
     }
 
@@ -58,7 +67,7 @@ public partial class ReadingInspector : UserControl
                 ? quote : row.Source, length: 141);
             if (changed || Comment.Text != (row.Note?.Comment ?? "")) Comment.Text = row.Note?.Comment ?? "";
             Category.SelectedItem = row.Note?.Category ?? ReadingNote.Categories[0];
-            if (changed) _removedNote = null;
+            if (changed) { _removedNote = null; NoteTools.Display(null, null); }
             RefreshNoteLabels();
             RenderReview(row, glossary);
 
@@ -218,6 +227,7 @@ public partial class ReadingInspector : UserControl
     {
         if (_row is null) return;
         var marked = _row.Note is not null;
+        NoteTools.Display(_row.Block.Id, _row.Note?.Markup);
         NotePreview.Text = ReadingGuide.Snippet(_row.Note?.Excerpt is { Length: > 0 } selected ? selected : _row.Source, length: 141);
         ShowEvidence.Visibility = Show(_row.Note?.RelatedBlockId.Length > 0);
         ShowPeer.Visibility = Show(_row.Note?.OtherPaper is not null);

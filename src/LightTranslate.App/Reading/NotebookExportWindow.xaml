@@ -55,6 +55,8 @@
                         <CheckBox x:Name="KeepTerms" Content="本文术语" Click="Change" IsChecked="True" Margin="0,0,0,13"/>
                         <CheckBox x:Name="KeepAnalysis" Content="保留已存的 AI 解读" Click="Change" IsChecked="True" />
                     </StackPanel>
+                    <CheckBox x:Name="KeepPictures" Content="保留配图和手写" Click="Change" IsChecked="True"
+                              Margin="10,10,0,4" ToolTip="取消后不导出额外配图、笔迹及对应图注。原页截图由导出范围决定。"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>

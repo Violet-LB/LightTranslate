@@ -16,7 +16,9 @@ public static class NotebookMaterial
             Source = DisplayTitle(doc), Locator = image.Locator + " · " + image.KindName,
             OriginPage = image.Page, OriginBounds = image.Bounds, OriginKind = image.Kind,
             Image = image.Image, Quote = image.Quote, Translation = evidence.Translation, Context = linked,
-            Title = image.DisplayLabel, Body = image.Comment
+            Title = image.DisplayLabel,
+            Body = image.Comment,
+            Markup = image.Markup
         };
     }
 
@@ -48,7 +50,10 @@ public static class NotebookMaterial
             Context = string.Join("\n", linked),
             Kind = NoteElement.Excerpt, Paper = paper, Block = block.Id, Source = DisplayTitle(doc),
             OriginPage = block.PageNumber,
-            Locator = locator, Title = note?.Category ?? "", Body = note?.Comment ?? "",
+            Locator = locator,
+            Title = note?.Category ?? "",
+            Body = note?.Comment ?? "",
+            Markup = note?.Markup,
             Quote = source, Translation = block.Text == source ? block.Translation ?? "" :
                 string.IsNullOrEmpty(block.Translation) ? "" : "（所在段）" + block.Translation
         };

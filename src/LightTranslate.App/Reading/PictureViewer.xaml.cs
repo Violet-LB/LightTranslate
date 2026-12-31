@@ -21,6 +21,7 @@ public partial class PictureViewer : UserControl
     private UIElement? _returnFocus;
     private FrameworkElement? _owner;
     private TextBox? _editor;
+    private Action? _annotate;
     private Border? _spacer;
     private int _version;
     private Point? _drag;
@@ -38,7 +39,7 @@ public partial class PictureViewer : UserControl
     }
 
     internal void Attach(FrameworkElement frame, Image thumbnail, TextBox editor,
-        Func<string> caption, Func<byte[]?> original)
+        Func<string> caption, Func<byte[]?> original, MarginNoteTools? tools = null)
     {
         frame.Cursor = Cursors.Hand;
         frame.Focusable = true;
@@ -48,13 +49,13 @@ public partial class PictureViewer : UserControl
         {
             if (thumbnail.Source is not BitmapSource image) return;
             e.Handled = true;
-            Open(frame, image, editor, caption(), original());
+            Open(frame, image, editor, caption(), original(), tools);
         };
         frame.KeyDown += (_, e) =>
         {
             if (e.Key is not (Key.Enter or Key.Space) || thumbnail.Source is not BitmapSource image) return;
             e.Handled = true;
-            Open(frame, image, editor, caption(), original());
+            Open(frame, image, editor, caption(), original(), tools);
         };
         frame.IsVisibleChanged += (_, _) =>
         {
@@ -62,12 +63,29 @@ public partial class PictureViewer : UserControl
         };
     }
 
-    private async void Open(FrameworkElement owner, BitmapSource initial, TextBox editor, string title, byte[]? bytes)
+    internal void OpenSource(FrameworkElement owner, BitmapSource image, TextBox editor, string title, MarginNoteTools tools) =>
+        Open(owner, image, editor, title, null, tools);
+
+    private void AnnotateCopy_Click(object sender, RoutedEventArgs args)
+    {
+        var draw = _annotate;
+        Close();
+        draw?.Invoke();
+    }
+
+    private async void Open(FrameworkElement owner, BitmapSource initial, TextBox editor, string title, byte[]? bytes,
+        MarginNoteTools? tools)
     {
         if (IsOpen || !owner.IsVisible) return;
         var version = ++_version;
         Back.Visibility = Visibility.Visible;
         _owner = owner;
+        _annotate = tools == null || !tools.IsVisible ? null : () =>
+        {
+            if (bytes != null) tools.AnnotateCopy(bytes);
+            else tools.AnnotateCopy(initial);
+        };
+        AnnotateCopy.Visibility = _annotate == null ? Visibility.Collapsed : Visibility.Visible;
         _editor = editor;
         MemoLine.Visibility = editor.IsVisible && editor.IsEnabled && !editor.IsReadOnly
             ? Visibility.Visible : Visibility.Collapsed;
@@ -233,7 +251,7 @@ public partial class PictureViewer : UserControl
     {
         if (e.Key != Key.Escape && _editor?.IsKeyboardFocusWithin == true) return;
         if (e.Key == Key.Tab || e.Key == Key.System && e.SystemKey == Key.F4 ||
-            e.Key is Key.Enter or Key.Space && Back.IsKeyboardFocused) return;
+            e.Key is Key.Enter or Key.Space && (Back.IsKeyboardFocused || AnnotateCopy.IsKeyboardFocused)) return;
         e.Handled = true;
         var center = new Point(Stage.ActualWidth / 2, Stage.ActualHeight / 2);
         switch (e.Key)
@@ -276,6 +294,8 @@ public partial class PictureViewer : UserControl
         Caption.Text = Dimensions.Text = "";
         _view = default;
         _owner = null;
+        _annotate = null;
+        AnnotateCopy.Visibility = Visibility.Collapsed;
         _returnFocus = null;
         if (restore && prior is { IsVisible: true, IsEnabled: true }) prior.Focus();
     }

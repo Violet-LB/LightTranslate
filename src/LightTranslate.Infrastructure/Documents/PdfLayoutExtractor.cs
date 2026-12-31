@@ -883,7 +883,7 @@ public static partial class PdfLayoutExtractor
             }
 
             allLines.AddRange(lines);
-            foreach (var part in AcademicParagraphs.Separate(lines, pageBox))
+            foreach (var part in AcademicParagraphs.Separate(lines, pageBox).SelectMany(DisplayEquationPolicy.Separate))
             {
                 // 通栏图注最后一行常只占左半栏，不能切成正文。
                 if (paragraphs.LastOrDefault() is { } prev && prev.Rect.Width > pageBox.Width*.56 &&

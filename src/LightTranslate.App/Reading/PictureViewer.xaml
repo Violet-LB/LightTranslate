@@ -40,6 +40,9 @@
             </Button>
             <TextBlock x:Name="Dimensions" DockPanel.Dock="Right" Foreground="#B8C5D8" FontSize="12"
                        FontFamily="{StaticResource FigureFace}" VerticalAlignment="Center"/>
+            <Button x:Name="AnnotateCopy" DockPanel.Dock="Right" Content="圈画到笔记" Visibility="Collapsed"
+                    Style="{StaticResource Soft}" Margin="8,0,16,0" VerticalAlignment="Center"
+                    ToolTip="在副本上标注，不覆盖原页" Click="AnnotateCopy_Click"/>
             <TextBlock x:Name="Caption" VerticalAlignment="Center" Foreground="#E6EDF6" Margin="16,0,20,0"
                        FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </DockPanel>

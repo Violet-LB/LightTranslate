@@ -80,15 +80,12 @@
                     </Border>
                     <TextBlock x:Name="Quote" Style="{StaticResource Quiet}" FontFamily="{StaticResource BookText}" FontSize="14" Margin="0,11,0,0" MaxHeight="62" TextTrimming="CharacterEllipsis" />
                     <StackPanel x:Name="EvidenceHost" Visibility="Collapsed">
-                        <TextBlock x:Name="CaptionTranslation" TextWrapping="Wrap" LineHeight="22" Foreground="{DynamicResource ReaderProse}" Margin="0,6,0,2"/>
+                        <local:MathTextView x:Name="CaptionTranslation" Role="Translation" ReadingScale="0.90" Margin="0,6,0,2"/>
                         <Expander x:Name="EvidenceExpander" Foreground="{DynamicResource ReaderAccent}" Margin="0,10,0,0">
                             <StackPanel x:Name="Citations" Margin="0,7,0,0"/>
                         </Expander>
                     </StackPanel>
-                    <DockPanel Margin="0,17,0,4">
-                        <TextBlock Text="我的笔记" Style="{StaticResource Quiet}" FontSize="13" VerticalAlignment="Center" />
-                        <TextBlock x:Name="NoteLength" Style="{StaticResource Quiet}" HorizontalAlignment="Right" />
-                    </DockPanel>
+                    <local:MarginNoteTools x:Name="NoteTools" Margin="0,12,0,4"/>
                     <Grid Margin="0,0,0,7">
                         <TextBox x:Name="Comment" MinHeight="91" MaxHeight="320" MaxLength="24000"
                                  Style="{StaticResource Manuscript}" FontSize="15.5" TextBlock.LineHeight="27" Padding="1,7" BorderThickness="0,0,0,1"
@@ -96,6 +93,7 @@
                         <TextBlock x:Name="Placeholder" IsHitTestVisible="False" Text="写下理解、变量含义或需要验证的问题。支持 $...$ 公式。"
                                    Style="{StaticResource Quiet}" Margin="2,9" FontSize="14" />
                     </Grid>
+                    <TextBlock x:Name="NoteLength" Style="{StaticResource Quiet}" HorizontalAlignment="Right"/>
                     <local:MathTextView x:Name="FormulaPreview" Role="Translation" ReadingScale="0.95" Visibility="Collapsed" />
                     <DockPanel LastChildFill="False">
                         <Button x:Name="CaptureToPad" Visibility="Collapsed" Click="Capture_Click" Style="{StaticResource Soft}" DockPanel.Dock="Right" Margin="8,0,0,0" Content="加入研究笔记" ToolTip="与其他论文材料汇编  Ctrl+J"/>

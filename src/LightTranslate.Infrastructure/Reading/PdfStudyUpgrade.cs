@@ -7,7 +7,10 @@ namespace LightTranslate.Infrastructure.Reading;
 public static class PdfStudyUpgrade
 {
     public static bool Needed(ReadingSnapshot doc) => !doc.IsExample && doc.Layout.Kind==DocumentKind.Pdf &&
-        doc.Layout.LayoutRevision < DocumentLayout.PaperRevision && doc.SourceDigest.Length>0;
+        doc.Layout.LayoutRevision < DocumentLayout.PaperRevision && doc.SourceDigest.Length > 0 &&
+        (doc.Layout.LayoutRevision < 3 || doc.Layout.Blocks.Any(b =>
+            b.Kind == DocumentBlockKind.Body && DisplayEquationPolicy.MayContainEquation(b.Text) ||
+            b.Kind == DocumentBlockKind.Formula && DisplayEquationPolicy.IsProseWithMeasurement(b.Text)));
 
     public static StudyData Reconcile(StudyData previous, DocumentLayout parsed)
     {
@@ -21,6 +24,19 @@ public static class PdfStudyUpgrade
         var visible = ReadingGuide.VisibleBlocks(parsed);
         var byPage = visible.ToLookup(b=>b.PageNumber);
         if(ReadingGuide.VisibleBlocks(prior.Layout).Any(b=>!byPage.Contains(b.PageNumber))) return previous;
+        var formulaUpgrade = prior.Layout.LayoutRevision == 3;
+        if (formulaUpgrade && old.Count == parsed.Blocks.Count && old.Zip(parsed.Blocks)
+            .All(p => p.First.Text == p.Second.Text && p.First.Kind == p.Second.Kind &&
+                p.First.PageNumber == p.Second.PageNumber && p.First.Rect == p.Second.Rect))
+        {
+            return previous with
+            {
+                Paper = prior with
+                {
+                    Layout = prior.Layout with { LayoutRevision = DocumentLayout.PaperRevision }
+                }
+            };
+        }
         var oldIds = old.Select(b=>b.Id).ToHashSet();
         var notes = prior.Notes.ToDictionary(n=>n.BlockId);
         var revised = prior.Revised.ToHashSet();
@@ -75,8 +91,12 @@ public static class PdfStudyUpgrade
             ReadingGuide.VisibleBlocks(layout).FirstOrDefault(b=>b.PageNumber==(current?.PageNumber??1))?.Id??"";
         var snapshot=prior with
         {
-            Layout=layout, CurrentBlockId=target, ViewportBlockId=target, ViewportFraction=0,
-            Appearance=prior.Appearance with {PdfMargins=true,ActiveMargin=null,PdfPosition=null},
+            Layout = layout,
+            CurrentBlockId = target,
+            ViewportBlockId = formulaUpgrade && retained.Contains(prior.ViewportBlockId) ? prior.ViewportBlockId : target,
+            ViewportFraction = formulaUpgrade && retained.Contains(prior.ViewportBlockId) ? prior.ViewportFraction : 0,
+            Appearance = formulaUpgrade ? prior.Appearance :
+                prior.Appearance with { PdfMargins = true, ActiveMargin = null, PdfPosition = null },
             PinnedBlockId=retained.Contains(prior.PinnedBlockId)?prior.PinnedBlockId:"",
             Notes=keptNotes, Previous=archive.ToArray(), Revised=prior.Revised.Where(retained.Contains).ToArray(),
             Flagged=prior.Flagged.Where(retained.Contains).ToArray(),

@@ -128,6 +128,7 @@ public partial class ReadingWindow
 
     internal async Task<bool> CommitAsync(bool checkpoint = false)
     {
+        if (!await AwaitImagesAsync()) return false;
         if (_session is not { } session || !AutoEnabled || _snapshot is null) return false;
         var revision = _revision;
         _saveDelay.Stop();

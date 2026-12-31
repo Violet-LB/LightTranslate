@@ -18,6 +18,8 @@ public partial class TranslationCardWindow
     private void InitializeReadingControls()
     {
         ResultText.FormulaCopyRequested += text => CopyContent(text, "已复制这条公式");
+        ResultText.SelectionCopyRequested += text => CopyContent(text, "已复制选文与公式");
+        LatexText.SelectionCopyRequested += text => CopyContent(text, "已复制选文与公式");
         LatexText.FormulaCopyRequested += text => CopyContent(text, "已复制这条公式");
         _copyFeedbackTimer.Tick += (_, _) => ClearCopyFeedback();
     }

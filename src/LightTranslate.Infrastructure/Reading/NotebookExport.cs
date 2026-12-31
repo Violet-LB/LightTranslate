@@ -10,8 +10,9 @@ namespace LightTranslate.Infrastructure.Reading;
 /// <summary>三个格式共用同一份研读快照。Markdown 图片用相邻独立目录，PDF 和 Word 内嵌。</summary>
 public static partial class NotebookExport
 {
-    public static Task<string> WriteAsync(string target, ReadingSnapshot book, CancellationToken token) =>
-        WriteCoreAsync(target, book, token, false, null);
+    public static Task<string> WriteAsync(string target, ReadingSnapshot book, CancellationToken token,
+        Func<MathTextPart, byte[]?>? typeset = null) =>
+        WriteCoreAsync(target, book, token, false, typeset);
 
     /// <summary>生成单个本地 DOCX。无需飞书权限，图片、题注、译文和评论均不依赖外部资源。</summary>
     public static Task<string> WriteFeishuAsync(string target, ReadingSnapshot book, CancellationToken token,
@@ -29,6 +30,7 @@ public static partial class NotebookExport
             throw new InvalidDataException("请选择一个不同于原文的 Word、PDF 或 Markdown 文件。");
         if (book.Annotations.Count + book.Notes.Count + book.Glossary.Count == 0)
             throw new InvalidDataException("请先添加一条笔记、摘录或术语。");
+        if (!MarginMarkup.FitsBook(book)) throw new InvalidDataException("笔记配图过大或数据不完整，请检查后再导出。");
 
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var created = new List<string>();
@@ -38,15 +40,21 @@ public static partial class NotebookExport
         {
             if (extension == ".md")
             {
-                if (book.Annotations.Count > 0)
+                var exportIds = ReadingGuide.VisibleBlocks(book.Layout).Select(b => b.Id).ToHashSet();
+                var pictures = book.Annotations.Select(n => n.Markup).Concat(book.Notes
+                        .Where(n => exportIds.Contains(n.BlockId)).Select(n => n.Markup))
+                    .OfType<MarginMarkup>().SelectMany(m => m.Pictures).ToArray();
+                if (book.Annotations.Count > 0 || pictures.Length > 0)
                 {
                     var name = Path.GetFileNameWithoutExtension(path) + ".assets";
                     assets = Path.Combine(Path.GetDirectoryName(path)!, name);
                     if (Directory.Exists(assets) || File.Exists(assets)) assets += "-" + Guid.NewGuid().ToString("N")[..8];
                     Directory.CreateDirectory(assets);
-                    foreach (var item in book.Annotations)
+                    var files = book.Annotations.Select(n => (Name: n.Id.ToString("N"), Image: n.Image))
+                        .Concat(pictures.Select(p => (Name: "note-" + p.Id.ToString("N"), Image: p.Preview)));
+                    foreach (var item in files)
                     {
-                        var resource = Path.Combine(assets, item.Id.ToString("N") + ".png");
+                        var resource = Path.Combine(assets, item.Name + ".png");
                         await using var output = new FileStream(resource, FileMode.CreateNew, FileAccess.Write,
                             FileShare.None, 65536, true);
                         created.Add(resource);
@@ -64,9 +72,7 @@ public static partial class NotebookExport
                     var parts = Contents(book, feishu).ToArray();
                     if (feishu) return NotebookWordWriter.WriteFeishu(temp, parts, token, typeset);
                     using var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write);
-                    if (extension == ".pdf") return WritePdf(file, parts, token);
-                    NotebookWordWriter.Write(file, parts, token);
-                    return "";
+                    return WriteDocument(file, parts, token, extension, typeset);
                 }, token).ConfigureAwait(false);
             }
             token.ThrowIfCancellationRequested();
@@ -86,6 +92,21 @@ public static partial class NotebookExport
 
     public enum Format { Title, Heading, Detail, Text, Quote, Image, Section, Grid }
     public sealed record Part(Format Style, string Text, byte[]? Png = null, int Width = 0, int Height = 0) { public bool Typeset { get; init; } }
+
+    public static IEnumerable<Part> MarkupParts(MarginMarkup? markup)
+    {
+        if (markup == null) yield break;
+        if (markup.Description.Length > 0) yield return new(Format.Detail, "标记　" + markup.Description);
+        foreach (var picture in markup.Pictures)
+        {
+            using var codec = SKCodec.Create(new MemoryStream(picture.Preview, false));
+            if (codec == null || codec.EncodedFormat != SKEncodedImageFormat.Png ||
+                Math.Max(codec.Info.Width, codec.Info.Height) > MarginPicture.MaxSide)
+                throw new InvalidDataException("笔记配图已损坏或超过尺寸限制，导出已中止。");
+            yield return new(Format.Image, "笔记配图", picture.Preview, codec.Info.Width, codec.Info.Height);
+            if (picture.Caption.Length > 0) yield return new(Format.Detail, "图注　" + picture.Caption);
+        }
+    }
 
     public static IEnumerable<Part> Contents(ReadingSnapshot book, bool feishu = false)
     {
@@ -128,6 +149,7 @@ public static partial class NotebookExport
                 yield return new(Format.Text, "译文　" + item.MarginTranslation);
             if (!string.IsNullOrWhiteSpace(item.Comment))
                 yield return new(Format.Text, "我的笔记　" + item.Comment);
+            foreach (var part in MarkupParts(item.Markup)) yield return part;
         }
         if (feishu && book.Notes.Count > 0) yield return new(Format.Section, "段落摘录");
         var blocks = ReadingGuide.VisibleBlocks(layout);
@@ -169,6 +191,7 @@ public static partial class NotebookExport
                 if (other.Translation.Length > 0) yield return new(Format.Text, "另一篇的译文　" + other.Translation);
             }
             if (!string.IsNullOrWhiteSpace(note.Comment)) yield return new(Format.Text, "我的笔记　" + note.Comment);
+            foreach (var part in MarkupParts(note.Markup)) yield return part;
             if (!string.IsNullOrWhiteSpace(note.Analysis)) yield return new(Format.Detail, "AI 解读（未经核实）　" + note.Analysis);
         }
         if (book.Glossary.Count > 0) yield return new(feishu ? Format.Section : Format.Heading, "本文术语");
@@ -184,7 +207,16 @@ public static partial class NotebookExport
         return (item.Width * scale, item.Height * scale);
     }
 
-    private static string WritePdf(Stream output, Part[] parts, CancellationToken token)
+    private static string WriteDocument(Stream file, Part[] parts, CancellationToken token, string extension,
+        Func<MathTextPart, byte[]?>? typeset)
+    {
+        var math = new NoteMathLayout(typeset, token);
+        if (extension == ".pdf") return WritePdf(file, parts, token, math) + math.Hint;
+        NotebookWordWriter.Write(file, parts, token, typeset == null ? null : math);
+        return math.Hint;
+    }
+
+    private static string WritePdf(Stream output, Part[] parts, CancellationToken token, NoteMathLayout math)
     {
         var font = PdfDocumentExporter.LoadDefaultFont();
         if (font.Font is null) throw new InvalidDataException("找不到支持中文的字体，请改用 Word 导出。");
@@ -192,6 +224,12 @@ public static partial class NotebookExport
         const double width = 612, height = 792, margin = 66, end = height - margin;
         var text = new List<PdfTextRun>();
         var images = new List<PdfInlineImage>();
+        var decoded = new Dictionary<byte[], PdfImageSource>();
+        PdfImageSource GetImage(byte[] png)
+        {
+            if (!decoded.TryGetValue(png, out var source)) decoded[png] = source = NoteMathLayout.Decode(png);
+            return source;
+        }
         var rules = new List<PdfRule>();
         var cursor = margin;
         var page = 0;
@@ -243,9 +281,7 @@ public static partial class NotebookExport
             {
                 var size = Size(part);
                 if (cursor + size.Height > end) Finish();
-                using var bitmap = SKBitmap.Decode(part.Png);
-                using var bgra = bitmap.Copy(SKColorType.Bgra8888);
-                var source = new PdfImageSource(bgra.Width, bgra.Height, bgra.RowBytes, bgra.Bytes, true);
+                var source = GetImage(part.Png);
                 images.Add(new(source, new PdfImagePlacement((width - size.Width) / 2, height - cursor - size.Height, size.Width, size.Height)));
                 cursor += size.Height + 10;
                 continue;
@@ -329,6 +365,23 @@ public static partial class NotebookExport
             var indent = part.Style == Format.Quote ? 12 : 0;
             var maxWidth = width - margin * 2 - indent;
             var lineHeight = fontSize * 1.52;
+            if (part.Style is Format.Quote or Format.Text &&
+                math.Layout(writer, part.Text, fontSize, maxWidth) is { } mixed)
+            {
+                var mixedHeight = mixed.Sum(row => row.Height);
+                if (mixedHeight < end - margin && cursor + mixedHeight > end) Finish();
+                foreach (var row in mixed)
+                {
+                    if (cursor + row.Height > end) Finish();
+                    text.AddRange(row.Text.Select(r => r with { Left = margin + indent + r.Left, Top = cursor + r.Top }));
+                    foreach (var image in row.Images)
+                        images.Add(new(GetImage(image.Png), new(margin + indent + image.Left,
+                            height - cursor - image.Top - image.Height, image.Width, image.Height)));
+                    cursor += row.Height;
+                }
+                cursor += 7;
+                continue;
+            }
             var lines = writer.WrapText(part.Text, fontSize, maxWidth);
             var imageAfter = index + 1 < parts.Length && parts[index + 1].Png is not null
                 ? Size(parts[index + 1]).Height + 10 : 0;

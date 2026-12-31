@@ -26,7 +26,10 @@ public partial class ReadingWindow
         PageNotes.Feishu.IsEnabled = !Busy && HasNotes;
         Ruler.UpdateMarks();
         var notes = _rows.Count(r => r.Note is not null);
-        FilterNotes.Content = notes > 0 ? $"摘录 {notes}" : "摘录";
+        var noteTotal = notes + PageNotes.Annotations.Count;
+        FilterNotes.Content = noteTotal > 0 ? $"笔记 {noteTotal}" : "笔记";
+        FilterNotes.ToolTip = "查看摘录、选文和原页笔记，可按记号、颜色或图注查找";
+        Margins.SetNoteCount(noteTotal);
         CountData.Text = _rows.Count(r => r.Anchor.HasData).ToString();
         CountFigures.Text = _rows.Count(r => r.Anchor.IsFigure).ToString();
         CountLimitations.Text = _rows.Count(r => r.Anchor.IsLimitation).ToString();
@@ -37,7 +40,8 @@ public partial class ReadingWindow
         if (marked == 0 && _filter == ReadingFilter.Flagged) FilterAll.IsChecked = true;
         ExportNotes.IsEnabled = PageNotes.Export.IsEnabled = !Busy && HasNotes;
         var count = notes + PageNotes.Annotations.Count;
-        ExportNotes.Content = count > 0 ? $"导出笔记  ·  {count}" : "导出笔记";
+        ExportNotes.Content = FilteringNotes ? $"导出筛选  ·  {_matches.Length}" :
+            count > 0 ? $"导出笔记  ·  {count}" : "导出笔记";
         PageNotesButton.Content = $"原页笔记  ·  {PageNotes.Annotations.Count}";
     }
 
@@ -52,6 +56,7 @@ public partial class ReadingWindow
         {
             var block = row.Block;
             var a = row.Anchor;
+            if (_filter == ReadingFilter.Notes && !MatchesNoteFilter(row.Note?.Markup)) continue;
             if (!ReadingGuide.Matches(_filter, block, a, row.Review, row.Note, row.Flagged) &&
                 !(_filter == ReadingFilter.Review && row.HasProblem)) continue;
             var text = _filter == ReadingFilter.Notes && !string.IsNullOrWhiteSpace(row.Note?.Comment)
@@ -84,10 +89,27 @@ public partial class ReadingWindow
                 else if (row.Block.Kind == DocumentBlockKind.Title) type = "标题";
             }
             if (row.Flagged) type = type.Length == 0 ? "已标记" : "已标记 · " + type;
-            links.Add(new ReaderLink(row, row.Reference, type, ReadingGuide.Snippet(text, highlight)));
+            if (_filter == ReadingFilter.Notes && row.Note?.Markup is { } mark)
+                type = MarginNoteTools.Symbol(mark.Symbol) + type + (mark.Pictures.Count > 0 ? $" · {mark.Pictures.Count} 图" : "");
+            var (snippet, math) = LinkPreview(text, highlight);
+            links.Add(new ReaderLink(row, row.Reference, type, snippet)
+            {
+                Color = row.Note?.Markup?.Color ?? MarginColor.Auto,
+                MathPreview = math
+            });
         }
-        _matches = links.ToArray();
+        NoteFilter.Visibility = Show(_filter == ReadingFilter.Notes);
+        SearchHint.Text = _filter == ReadingFilter.Notes ? "笔记、图注或记号" : "检索全文    Ctrl+F";
+        if (_filter == ReadingFilter.Notes)
+        {
+            AddPageLinks(links, query);
+            _matches = links.OrderBy(n => n.Row.Anchor.Page).ThenBy(n => n.Top).ToArray();
+        }
+        else _matches = links.ToArray();
         Links.ItemsSource = _matches;
+        var totalNotes = _rows.Count(r => r.Note != null) + PageNotes.Annotations.Count;
+        ExportNotes.Content = FilteringNotes ? $"导出筛选  ·  {_matches.Length}" :
+            totalNotes > 0 ? $"导出笔记  ·  {totalNotes}" : "导出笔记";
         var label = _filter switch
         {
             ReadingFilter.Outline => "章节",
@@ -95,7 +117,7 @@ public partial class ReadingWindow
             ReadingFilter.Figures => "图表与图注",
             ReadingFilter.Flagged => "手动标记",
             ReadingFilter.Review => "数值、术语或请求异常",
-            ReadingFilter.Notes => "本文摘录",
+            ReadingFilter.Notes => "本文笔记",
             _ => _valueSearch ? "数值或引文匹配" : query.Length > 0 ? "匹配段落" : "全部段落"
         };
         ResultsLabel.Text = $"{label} · {_matches.Length}";
@@ -104,7 +126,8 @@ public partial class ReadingWindow
             _filter switch
             {
                 ReadingFilter.Outline => "未识别出章节。可在“全文”按段落定位。",
-                ReadingFilter.Notes => "选中段落，按 Ctrl+D 加入摘录。",
+                ReadingFilter.Notes => NoteFilter.SelectedIndex > 0 ? "没有这类笔记，可切换为全部笔记。" :
+                    "在页边粘图、给选文着色，或按 Ctrl+D 摘录一段。",
                 ReadingFilter.Review => "暂无差异。此处只列出已译段落的局部差异及请求失败。",
                 _ => "没有识别到相关段落。可尝试全文搜索。"
             };
@@ -116,7 +139,10 @@ public partial class ReadingWindow
     {
         if (_sync || Current is not { } current) return;
         _sync = true;
-        var link = _matches.FirstOrDefault(m => m.Row == current);
+        var area = SelectedRegion?.Id;
+        var link = _matches.FirstOrDefault(m => m.AreaId == null && m.Row == current);
+        if (_filter == ReadingFilter.Notes && area != null)
+            link = _matches.FirstOrDefault(m => m.AreaId == area);
         if (link is null && _filter == ReadingFilter.Outline && _searchText.Length == 0)
             link = _matches.FirstOrDefault(m => m.Row.Block.Id == current.Anchor.SectionId);
         Links.SelectedItem = link;
@@ -128,6 +154,7 @@ public partial class ReadingWindow
     {
         if (_sync || _snapshot is null || sender is not RadioButton { Tag: string filter }) return;
         if (!Enum.TryParse<ReadingFilter>(filter, out _filter)) return;
+        if (Navigation.ActualHeight < 610) LocationGroup.IsExpanded = false;
         RefreshLinks();
     }
 
@@ -137,7 +164,7 @@ public partial class ReadingWindow
         SearchHint.Visibility = Show(Search.Text.Length == 0);
         ClearSearch.Visibility = Show(Search.Text.Length > 0);
         if (_sync || _snapshot is null) return;
-        if (_searchText.Length == 0 && Search.Text.Length > 0) FilterAll.IsChecked = true;
+        if (_searchText.Length == 0 && Search.Text.Length > 0 && _filter != ReadingFilter.Notes) FilterAll.IsChecked = true;
         _findTimer.Stop();
         _findTimer.Start();
     }
@@ -172,7 +199,7 @@ public partial class ReadingWindow
         if (_matches.Length == 0) return;
         var i = Links.SelectedIndex;
         if (i < 0) i = step > 0 ? -1 : 0;
-        Jump(_matches[(i + step + _matches.Length) % _matches.Length].Row);
+        JumpLink(_matches[(i + step + _matches.Length) % _matches.Length]);
         SelectLink(true);
     }
 
@@ -184,14 +211,14 @@ public partial class ReadingWindow
 
     private void Links_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (!_sync && Links.SelectedItem is ReaderLink link) Jump(link.Row);
+        if (!_sync && Links.SelectedItem is ReaderLink link) JumpLink(link);
     }
 
     private void Link_Pressed(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject source &&
             ItemsControl.ContainerFromElement(Links, source) is ListBoxItem { IsSelected: true, DataContext: ReaderLink link })
-            Jump(link.Row);
+            JumpLink(link);
     }
 
     private void Paragraph_Changed(object sender, SelectionChangedEventArgs e)
@@ -223,6 +250,8 @@ public partial class ReadingWindow
         if (sender is not MathTextView view) return;
         view.FormulaCopyRequested -= CopyFormula;
         view.FormulaCopyRequested += CopyFormula;
+        view.SelectionCopyRequested -= CopyMathSelection;
+        view.SelectionCopyRequested += CopyMathSelection;
         view.SelectionChanged -= TextSelection_Changed;
         view.SelectionChanged += TextSelection_Changed;
     }
@@ -230,7 +259,7 @@ public partial class ReadingWindow
     private void TextSelection_Changed(object sender, RoutedEventArgs e)
     {
         if (sender is not MathTextView view || view.DataContext != Current) return;
-        _selection = view.Selection.Text.Trim();
+        _selection = view.SelectedSource.Trim();
         if (Mouse.LeftButton == MouseButtonState.Pressed)
         {
             view.PreviewMouseLeftButtonUp -= Selection_End;
@@ -567,6 +596,7 @@ public partial class ReadingWindow
     }
 
     private void CopyFormula(string text) => Copy(text, "已复制 LaTeX 源码。");
+    private void CopyMathSelection(string text) => Copy(text, "已复制选文，公式保留 LaTeX 源码。");
 
     private async void Copy(string text, string message)
     {

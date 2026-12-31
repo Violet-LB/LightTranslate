@@ -65,6 +65,41 @@ internal static class Program
                 app.Shutdown();
                 return 0;
             }
+            if (Array.IndexOf(args, "--margin-soak") is var soak && soak >= 0)
+            {
+                MarginEndurance.Run(Check, Pump, ApplyTheme, int.Parse(args[soak + 1]));
+                return 0;
+            }
+            if (args.Contains("--studio-layout"))
+            {
+                MarginLayoutChecks.Run(Check, Pump, ApplyTheme);
+                return 0;
+            }
+            if (args.Contains("--clipboard-format-only"))
+            {
+                MarginClipboardChecks.Run(Check);
+                Console.WriteLine($"跨进程图片格式共通过 {_checks} 项检查。");
+                return 0;
+            }
+            if (args.Contains("--studio-only"))
+            {
+                MarginStudioChecks.Run(Check, Pump, ApplyTheme);
+                Console.WriteLine($"图文页边译注与公式共通过 {_checks} 项检查。");
+                return 0;
+            }
+            if (args.Contains("--stream-math"))
+            {
+                ApplyTheme(false);
+                MathStreamChecks.Run(Check, Pump);
+                return 0;
+            }
+            if (args.Contains("--formula-probe"))
+            {
+                ApplyTheme(false);
+                FormulaDiagnostics.Run(Check, Pump);
+                Console.WriteLine($"公式排版与复制共通过 {_checks} 项检查。");
+                return 0;
+            }
             if (args.Contains("--methods-only"))
             {
                 MethodChecks.Run(Check, Pump, ApplyTheme);
@@ -97,7 +132,11 @@ internal static class Program
             {
                 ReadingWorkspaceChecks.Run(Check, Pump, ApplyTheme);
                 MarginChecks.Run(Check,Pump,ApplyTheme,false);
+                MarginStudioChecks.Run(Check, Pump, ApplyTheme);
+                FormulaDiagnostics.Run(Check, Pump);
                 SelectionChecks.Run(Check,Pump,ApplyTheme);
+                MathStreamChecks.Run(Check, Pump);
+                MarginClipboardChecks.Run(Check);
                 MethodChecks.Run(Check, Pump, ApplyTheme);
             }
             if (!args.Contains("--workspace-only")) GlobalReadingChecks.Run(Check, Pump, ApplyTheme);
@@ -498,12 +537,7 @@ internal static class Program
             var prepared = LatexRenderPolicy.Prepare(part.Content);
             try
             {
-                if (MathFontFormulaView.IsRequired(prepared)) _ = new MathFontFormulaView(prepared, 15);
-                else
-                {
-                    var control = new WpfMath.Controls.FormulaControl { Formula = prepared, SystemTextFontName = "Microsoft YaHei UI" };
-                    foreach (var exception in control.Errors) Console.Error.WriteLine(exception.Message);
-                }
+                _ = new MathFontFormulaView(prepared, 15);
             }
             catch (Exception exception) { Console.Error.WriteLine(exception.Message); }
         }

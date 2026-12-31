@@ -24,7 +24,11 @@ public sealed class ClipboardTextWriter
         _wait = wait;
     }
 
-    public async ValueTask<ClipboardWriteResult> WriteAsync(string text, Func<bool> stillCurrent)
+    public ValueTask<ClipboardWriteResult> WriteAsync(string text, Func<bool> stillCurrent) =>
+        WritePayloadAsync(() => _write(text), stillCurrent);
+
+    // 复制配图与复制文字使用同一个队列，先前被占用的请求不能覆盖用户的新选择。
+    public async ValueTask<ClipboardWriteResult> WritePayloadAsync(Action write, Func<bool> stillCurrent)
     {
         var request = Interlocked.Increment(ref _latest);
         var original = _sequence();
@@ -39,7 +43,7 @@ public sealed class ClipboardTextWriter
             }
             try
             {
-                _write(text);
+                write();
                 return ClipboardWriteResult.Written;
             }
             catch (ExternalException error)

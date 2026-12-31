@@ -252,10 +252,10 @@ public static partial class DocumentBlockClassifier
             }
         }
 
-        // 强算子出现即认为公式（"= …" 是公式最可靠的标志）。
+        // 完整叙述句中的样本量、批大小或 p 值也带等号。不要把整句跳过。
         if (strongOperators >= 1)
         {
-            return true;
+            return !DisplayEquationPolicy.IsProseWithMeasurement(text);
         }
 
         // 只有弱符号时的窄条件：短、字号明显更小、且不带句末标点。

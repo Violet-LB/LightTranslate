@@ -157,7 +157,7 @@ public static class ReadingGuide
 
     public static string? FindText(DocumentBlock block, ReadingNote? note, string query)
     {
-        foreach (var text in new[] { block.Text, block.Translation, note?.Comment, note?.Category })
+        foreach (var text in new[] { block.Text, block.Translation, note?.Comment, note?.Category, note?.Markup?.SearchText })
         {
             if (!string.IsNullOrWhiteSpace(text) &&
                 text.Contains(query, StringComparison.OrdinalIgnoreCase)) return text;

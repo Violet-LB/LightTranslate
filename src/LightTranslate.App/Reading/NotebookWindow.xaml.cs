@@ -73,8 +73,19 @@ public partial class NotebookWindow : Window
         _library = library;
         _session = new StudySession(library, entry);
         InitializeComponent();
+        NoteTools.Attach(Body);
+        NoteTools.Message += text => Message.Text = text;
+        NoteTools.NoteLabel.Visibility = Visibility.Collapsed;
+        NoteTools.Sketch.Visibility = Visibility.Collapsed;
+        NoteTools.Photo.MaxHeight = 290;
+        NoteTools.Commit = markup =>
+        {
+            if (_refreshing || Current is not { } item) return false;
+            Replace(item with { Markup = markup });
+            return true;
+        };
         PictureDetail.Attach(ImagePaper, Artwork, Body,
-            () => Current?.Title ?? "研究笔记", () => Current?.Image);
+            () => Current?.Title ?? "研究笔记", () => Current?.Image, NoteTools);
         if (SystemParameters.WorkArea is { Width: > 0, Height: > 0 } area)
         {
             Width = Math.Clamp(area.Width - 28, MinWidth, Width);
@@ -178,6 +189,7 @@ public partial class NotebookWindow : Window
     {
         if (Preview.IsVisible) SetPreview(false);
         var item = Current;
+        NoteTools.Display(item?.Id.ToString("N"), item?.Markup);
         Welcome.Visibility = Show(item is null);
         EditPane.Visibility = Show(item is not null);
         Up.IsEnabled = Outline.SelectedIndex > 0;
@@ -628,6 +640,8 @@ public partial class NotebookWindow : Window
 
     internal async Task<bool> SaveAsync(bool checkpoint)
     {
+        while (!NoteTools.Import.IsCompleted) await NoteTools.Import;
+        if (_closed) return false;
         if (_busy) return false;
         _timer.Stop();
         if (_items.Count == 0 && !_dirty && Entry is null) return true;
@@ -647,6 +661,8 @@ public partial class NotebookWindow : Window
 
     private async void Export_Click(object sender, RoutedEventArgs args)
     {
+        while (!NoteTools.Import.IsCompleted) await NoteTools.Import;
+        if (_closed) return;
         if (_busy) return;
         var chosen = SelectedBook;
         if (!chosen.Items.Any(i => i.HasContent)) { Message.Text = "此范围没有需要导出的内容。"; return; }
@@ -745,6 +761,7 @@ public partial class NotebookWindow : Window
 
     internal bool ConfirmClose()
     {
+        if (!NoteTools.Import.IsCompleted) { Message.Text = "图片正在插入，完成后即可关闭。"; return false; }
         if (!DrawingPad.Finish()) return false;
         if (_busy) { Message.Text = "导出完成后即可关闭。"; return false; }
         try

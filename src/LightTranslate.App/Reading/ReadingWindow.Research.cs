@@ -156,6 +156,7 @@ public partial class ReadingWindow
 
     internal async Task ChoosePadAsync(bool quick = false)
     {
+        if (!await AwaitImagesAsync()) return;
         if (_choosing || Library is null || Busy || _snapshot is null) return;
         if (_marginMode && Margins.TextSelection!=null && !PreparePaperExcerpt()) return;
         if (quick && _marginMode && (!Margins.TargetInView() || ReferenceDrawer.IsVisible))

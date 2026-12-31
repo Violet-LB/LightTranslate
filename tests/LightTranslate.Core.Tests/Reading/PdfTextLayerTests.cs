@@ -177,6 +177,35 @@ public sealed class PdfTextLayerTests
     }
 
     [Fact]
+    public void CenterOfTallBracketOutsideNominalRowRemainsSelectable()
+    {
+        var upper = Row("ABC", 100, 10);
+        upper.Glyphs[0] = new PdfGlyph("[", new ScreenRect(100, 8, 4, 30));
+        var layer = new PdfTextLayer([upper, Row("Other", 144, 20)]);
+        var at = new ScreenPoint(101, 23);
+        Assert.Equal(new PdfCaret(0, 0), layer.Hit(at));
+        Assert.Equal(new PdfCaret(0, 0), layer.Hit(at, 0));
+        var selected = layer.Select(new(0, 0), new(0, 2))!;
+        Assert.Equal("[B", selected.Text);
+        Assert.True(selected.Bounds.Contains(upper.Glyphs[0].Bounds, 0));
+    }
+
+    [Fact]
+    public void EndingOnLoweredDotInDiagramDoesNotCaptureNextLabel()
+    {
+        var first = Row("Abc.", 10, 10);
+        first.Glyphs[^1] = new PdfGlyph(".", new ScreenRect(28, 18.5, 1.5, 1.5));
+        var layer = new PdfTextLayer([first, Row("A      B", 10, 15)]);
+        var from = new ScreenPoint(10.1, 13);
+        var to = new ScreenPoint(29.4, 19);
+        var a = layer.Hit(from)!.Value;
+        var b = layer.Hit(to)!.Value;
+        Assert.Equal(0, b.Row);
+        Assert.Equal("Abc.", layer.Select(a, layer.Hit(to, a.Row)!.Value)?.Text);
+        Assert.Equal("Abc.", layer.Select(b, layer.Hit(from, b.Row)!.Value)?.Text);
+    }
+
+    [Fact]
     public void AdjacentSuperscriptDoesNotChangeTheWord()
     {
         var row=Row("reports2");

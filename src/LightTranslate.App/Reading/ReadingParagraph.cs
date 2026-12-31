@@ -147,5 +147,11 @@ internal sealed class ReadingParagraph : INotifyPropertyChanged
 
 internal sealed record ReaderLink(ReadingParagraph Row, string Label, string Description, string Preview)
 {
+    public Guid? AreaId { get; init; }
+    public double Top { get; init; } = Row.Block.Rect.Top;
+    public MarginColor Color { get; init; }
+    public bool MathPreview { get; init; }
+    public Visibility ShowColor => Color == MarginColor.Auto ? Visibility.Collapsed : Visibility.Visible;
+    public System.Windows.Media.Brush Tint => new System.Windows.Media.SolidColorBrush(MarginNoteTools.Tone(Color));
     public Visibility ShowDescription => Description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 }

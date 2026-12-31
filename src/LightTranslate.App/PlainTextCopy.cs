@@ -17,6 +17,19 @@ internal static class PlainTextCopy
         return data;
     }
 
+    internal static System.Windows.DataObject PicturePackage(byte[] png)
+    {
+        var image = NoteThumbnail.Read(png, 2048, 2048);
+        var data = new System.Windows.DataObject();
+        data.SetImage(image);
+        data.SetData("PNG", new System.IO.MemoryStream(png, writable: false), false);
+        return data;
+    }
+
+    internal static ValueTask<ClipboardWriteResult> WritePictureAsync(byte[] png, Func<bool> current) =>
+        Desktop.WritePayloadAsync(() => Forms.Clipboard.SetDataObject(PicturePackage(png),
+            copy: true, retryTimes: 0, retryDelay: 0), current);
+
     internal static ValueTask<ClipboardWriteResult> WriteAsync(string text, Func<bool> current, Action<string>? sink = null)
     {
         if (string.IsNullOrEmpty(text)) return ValueTask.FromResult(ClipboardWriteResult.Superseded);

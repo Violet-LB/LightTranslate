@@ -17,7 +17,7 @@ public partial class ReadingWindow
             "Single" => [current],
             "Page" => _rows.Where(r => r.Anchor.Page == current.Anchor.Page),
             "Section" => _rows.Where(r => r.Anchor.SectionId == current.Anchor.SectionId),
-            "Matches" => _matches.Select(link => link.Row),
+            "Matches" => _matches.Where(link => link.AreaId == null).Select(link => link.Row),
             "Whole" => _rows,
             _ => []
         };

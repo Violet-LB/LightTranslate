@@ -27,7 +27,7 @@ public sealed record DocumentLayout
     public double BodyFontSize { get; init; }
 
     // 0 表示未标记的早期 PDF；仅对有相同原件的 PDF 提供可逆的重新解析。
-    public const int PaperRevision = 3;
+    public const int PaperRevision = 4;
     public int LayoutRevision { get; init; }
 
     public int PageCount => Pages.Count;

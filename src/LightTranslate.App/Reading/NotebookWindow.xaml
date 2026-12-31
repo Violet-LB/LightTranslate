@@ -243,6 +243,7 @@
                                          MaxLength="64000" TextChanged="ContentChanged" Padding="1,5" AutomationProperties.Name="研究笔记正文" />
                                 <TextBlock x:Name="BodyHint" Style="{StaticResource Quiet}" Margin="2,7,0,0" FontSize="14" IsHitTestVisible="False"/>
                             </Grid>
+                            <local:MarginNoteTools x:Name="NoteTools" Margin="0,5,0,3"/>
                             <Border x:Name="InkPreview" Padding="6" Background="White" Margin="0,7" Visibility="Collapsed"
                                     Cursor="Hand" ToolTip="继续手写" MouseLeftButtonDown="Ink_Click">
                                 <Image x:Name="InkThumbnail" Stretch="Uniform" MaxHeight="245" RenderOptions.BitmapScalingMode="HighQuality"/>
