@@ -15,6 +15,19 @@ public sealed class PdfSelectionLayoutTests
     }
 
     [Fact]
+    public void OffsetShadowIsOneWordButSeparateLabelsAndStackedSignsAreNotMerged()
+    {
+        var row = Row(24, 0, (11, "start"), (80, "[CLS]")).Glyphs;
+        Assert.True(PdfSelectionLayout.IsOverprint(row, Row(25, 0, (80, "[CLS]")).Glyphs));
+        Assert.True(PdfSelectionLayout.IsOverprint(Row(24, 0, (30, "1")).Glyphs, Row(25, 0, (30, "1")).Glyphs));
+        Assert.False(PdfSelectionLayout.IsOverprint(row, Row(24, 0, (110, "[CLS]")).Glyphs));
+        Assert.False(PdfSelectionLayout.IsOverprint(row, Row(28, 0, (80, "[CLS]")).Glyphs));
+        Assert.False(PdfSelectionLayout.IsOverprint(row, Row(24, 0, (80, "[SEP]")).Glyphs));
+        Assert.False(PdfSelectionLayout.IsOverprint(row, Row(24, 0, (85, "CLS]")).Glyphs));
+        Assert.False(PdfSelectionLayout.IsOverprint(Row(24, 0, (30, ".")).Glyphs, Row(25, 0, (30, ".")).Glyphs));
+    }
+
+    [Fact]
     public void ShortFinalCaptionRowJoinsCaptionButNotTheBodyBelow()
     {
         var lines = new List<PdfLine>

@@ -7,6 +7,29 @@ namespace LightTranslate.Infrastructure.Documents;
 // 只修正当前页的取字范围，不改变文献库中的段落、原图和批注坐标。
 internal static class PdfSelectionLayout
 {
+    // 图中标签有时用位置略偏移的同一行字叠印出阴影。若照单全收，字序会向左跳回，
+    // 复制时就出现两次标签。只合并上一完整词的逐字重印，保留相邻重复词、上下标和省略号。
+    internal static bool IsOverprint(IReadOnlyList<PdfGlyph> line, IReadOnlyList<PdfGlyph> word)
+    {
+        var start = line.Count - word.Count;
+        if (word.Count == 0 || start < 0 || !line[start].WordStart) return false;
+        var hasText = false;
+        for (var i = 0; i < word.Count; i++)
+        {
+            var old = line[start + i];
+            var current = word[i];
+            if (old.Text != current.Text || i > 0 && old.WordStart) return false;
+            var a = old.Bounds;
+            var b = current.Bounds;
+            var dx = Math.Min(.48, .20 * Math.Min(a.Width, b.Width));
+            var dy = Math.Min(1.15, .30 * Math.Min(a.Height, b.Height));
+            if (Math.Abs(a.Left - b.Left) > dx || Math.Abs(a.Right - b.Right) > dx ||
+                Math.Abs(a.Top - b.Top) > dy || Math.Abs(a.Bottom - b.Bottom) > dy) return false;
+            hasText |= current.Text.Any(char.IsLetterOrDigit);
+        }
+        return hasText;
+    }
+
     internal static void KeepCaptionsTogether(List<PdfLine> rows, double width, IEnumerable<ScreenRect> captions)
     {
         foreach (var box in captions)

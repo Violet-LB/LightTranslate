@@ -56,6 +56,7 @@ public static partial class PdfLayoutExtractor
                 foreach (var box in boxes)
                 {
                     if (!glyphs.Remove(box,out var word)) continue;
+                    if (PdfSelectionLayout.IsOverprint(chars, word)) continue;
                     var start=word[0] with { WordStart=true };
                     if (chars.Count>0)
                     {
