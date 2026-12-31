@@ -155,6 +155,26 @@ public sealed class PdfTextLayerTests
     }
 
     [Fact]
+    public void MultiLineDragFindsTheSameGlyphAtBothEndsDespiteAnOverlappingFormulaGap()
+    {
+        var prose = Row("visible", 40, 11);
+        var formula = Row("A              B", 10, 10);
+        var layer = new PdfTextLayer([prose, formula, Row("following", 40, 29)]);
+        var first = new ScreenPoint(53, 14);
+        var last = new ScreenPoint(62, 33);
+        var a = layer.Hit(first)!.Value;
+        var b = layer.Hit(last)!.Value;
+        Assert.Equal(new PdfCaret(0, 2), a);
+        Assert.Equal(new PdfCaret(2, 4), b);
+        Assert.Equal(a, layer.Hit(first, b.Row));
+        Assert.Equal(b, layer.Hit(last, a.Row));
+        var forward = layer.Select(a, layer.Hit(last, a.Row)!.Value)!;
+        var reverse = layer.Select(b, layer.Hit(first, b.Row)!.Value)!;
+        Assert.Equal(forward.Text, reverse.Text);
+        Assert.Equal(forward.Lines, reverse.Lines);
+    }
+
+    [Fact]
     public void DoubleClickDoesNotAttachAdjacentPercentSignToProse()
     {
         var layer = new PdfTextLayer([Row("ratio%")]);

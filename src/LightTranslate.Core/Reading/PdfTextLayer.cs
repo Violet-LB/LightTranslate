@@ -67,7 +67,10 @@ public sealed class PdfTextLayer
             var box = line.Bounds;
             var dy = Math.Abs(point.Y - box.CenterY);
             var dx = Math.Max(0, Math.Max(box.Left - point.X, point.X - box.Right));
-            var direct = fromRow == null && TouchesGlyph(i, point);
+            // 跨行终点和起点采用同一字形判定。不能让相邻公式行里的大片空白
+            // 抢走正文字母。仍在起笔行内时保留字间吸附，避免在重叠行间跳动。
+            var direct = TouchesGlyph(i, point) ||
+                fromRow == i && dx == 0 && dy <= box.Height * .5;
             if (fromRow == null && !direct && (dy > box.Height * .5 + Math.Clamp(box.Height * .25, 1.25, 3) ||
                 dx > Math.Clamp(box.Height * .45, 2, 5))) continue;
 
